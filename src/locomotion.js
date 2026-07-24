@@ -86,10 +86,10 @@ export function handleDesktopLocomotion(dt) {
   const move = new Vector3();
 
   const editActive = isEditMode();
-  if (keysDown.has('KeyW') || (!editActive && keysDown.has('ArrowUp'))) move.add(forward);
-  if (keysDown.has('KeyS') || (!editActive && keysDown.has('ArrowDown'))) move.sub(forward);
-  if (keysDown.has('KeyA') || (!editActive && keysDown.has('ArrowLeft'))) move.sub(right);
-  if (keysDown.has('KeyD') || (!editActive && keysDown.has('ArrowRight'))) move.add(right);
+  if (!editActive && (keysDown.has('KeyW') || keysDown.has('ArrowUp'))) move.add(forward);
+  if (!editActive && (keysDown.has('KeyS') || keysDown.has('ArrowDown'))) move.sub(forward);
+  if (!editActive && (keysDown.has('KeyA') || keysDown.has('ArrowLeft'))) move.sub(right);
+  if (!editActive && (keysDown.has('KeyD') || keysDown.has('ArrowRight'))) move.add(right);
 
   if (move.lengthSq() > 0) {
     move.normalize().multiplyScalar(speed);
@@ -97,11 +97,11 @@ export function handleDesktopLocomotion(dt) {
     controls.target.add(move);
   }
 
-  if (keysDown.has('KeyQ')) {
+  if (!editActive && keysDown.has('KeyQ')) {
     camera.position.y += speed;
     controls.target.y += speed;
   }
-  if (keysDown.has('KeyE')) {
+  if (!editActive && keysDown.has('KeyE')) {
     camera.position.y -= speed;
     controls.target.y -= speed;
   }

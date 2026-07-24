@@ -1,22 +1,24 @@
 import {
-  Raycaster, Vector2, Vector3, BoxHelper, Color, Group, Plane,
+  Raycaster, Vector2, Vector3, BoxHelper, Color, Plane,
 } from 'three';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { state } from './state.js';
 
 let active = false;
 let selected = null;
 let helper = null;
-let wallTangent = null;
 let hudEl = null;
 let bannerEl = null;
 let navEl = null;
 let editEl = null;
-let dragging = false;
-let dragOffset = new Vector3();
+let gizmo = null;
+let currentMode = 'translate';
+
+const MAX_UNDO = 20;
+const undoStack = [];
 
 const raycaster = new Raycaster();
 const mouse = new Vector2();
-const dragPlane = new Plane(new Vector3(0, 1, 0), 0);
 
 export function isEditMode() { return active; }
 
@@ -40,7 +42,6 @@ function isDescendant(child, ancestor) {
 function isRoomStructure(obj) {
   if (state.allFloors.includes(obj)) return true;
   if (obj.name === 'floor' || obj.name === 'exitBtn') return true;
-  // Walls, ceilings, and lights are plain Meshes with no name directly on the scene
   if (obj.isMesh && !obj.name && obj.parent === state.scene) {
     const geo = obj.geometry?.type;
     if (geo === 'PlaneGeometry' || geo === 'BoxGeometry') return true;
@@ -49,41 +50,14 @@ function isRoomStructure(obj) {
   return false;
 }
 
-function detectWallMounted(group) {
-  for (const f of state.allFrameTargets) {
-    if (isDescendant(f.mesh, group)) return true;
-  }
-  for (const d of state.doorTargets) {
-    if (d.group === group || isDescendant(d.panel, group)) return true;
+function isGizmoPart(obj) {
+  if (!gizmo) return false;
+  let c = obj;
+  while (c) {
+    if (c === gizmo) return true;
+    c = c.parent;
   }
   return false;
-}
-
-function selectObject(obj) {
-  deselectObject();
-  selected = obj;
-  helper = new BoxHelper(obj, new Color(0x00ff88));
-  state.scene.add(helper);
-
-  if (detectWallMounted(obj)) {
-    const ry = obj.rotation.y;
-    wallTangent = new Vector3(Math.cos(ry), 0, -Math.sin(ry));
-  } else {
-    wallTangent = null;
-  }
-
-  updateHUD();
-}
-
-function deselectObject() {
-  if (helper) {
-    state.scene.remove(helper);
-    helper.dispose();
-    helper = null;
-  }
-  selected = null;
-  wallTangent = null;
-  updateHUD();
 }
 
 function getObjectLabel(obj) {
@@ -94,33 +68,94 @@ function getObjectLabel(obj) {
   return obj.type || 'unknown';
 }
 
+function saveSnapshot(obj) {
+  undoStack.push({
+    obj,
+    pos: obj.position.clone(),
+    rot: obj.rotation.clone(),
+    scl: obj.scale.clone(),
+  });
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+  const snap = undoStack.pop();
+  snap.obj.position.copy(snap.pos);
+  snap.obj.rotation.copy(snap.rot);
+  snap.obj.scale.copy(snap.scl);
+  if (selected === snap.obj) {
+    if (helper) helper.update();
+    updateHUD();
+  }
+}
+
+function selectObject(obj) {
+  deselectObject();
+  selected = obj;
+  helper = new BoxHelper(obj, new Color(0x00ff88));
+  state.scene.add(helper);
+  gizmo.attach(obj);
+  updateHUD();
+}
+
+function deselectObject() {
+  if (helper) {
+    state.scene.remove(helper);
+    helper.dispose();
+    helper = null;
+  }
+  if (gizmo) gizmo.detach();
+  selected = null;
+  updateHUD();
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  if (gizmo) gizmo.setMode(mode);
+  updateHUD();
+}
+
 function updateHUD() {
+  if (!hudEl) return;
   if (!selected) {
     hudEl.style.display = 'none';
     return;
   }
   hudEl.style.display = 'block';
   const p = selected.position;
-  const ry = selected.rotation.y;
-  const s = selected.scale.x;
+  const r = selected.rotation;
+  const s = selected.scale;
   const label = getObjectLabel(selected);
+
+  const modeLabels = { translate: 'MOVE', rotate: 'ROTATE', scale: 'SCALE' };
+  const modeColors = { translate: '#4af', rotate: '#fa4', scale: '#4f4' };
+
   hudEl.innerHTML =
     `<b>${label}</b><br>` +
-    `x: ${p.x.toFixed(3)}<br>` +
-    `y: ${p.y.toFixed(3)}<br>` +
-    `z: ${p.z.toFixed(3)}<br>` +
-    `rotY: ${ry.toFixed(7)}<br>` +
-    `scale: ${s.toFixed(3)}<br>` +
-    `<span style="color:#888">${wallTangent ? 'wall-mounted' : 'free-standing'}</span>`;
+    `<span style="color:${modeColors[currentMode]};font-weight:bold">${modeLabels[currentMode]}</span><br>` +
+    `pos: (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})<br>` +
+    `rot: (${r.x.toFixed(2)}, ${r.y.toFixed(2)}, ${r.z.toFixed(2)})<br>` +
+    `scl: (${s.x.toFixed(3)}, ${s.y.toFixed(3)}, ${s.z.toFixed(3)})<br>` +
+    `<span style="color:#888;font-size:11px">` +
+    `<kbd>G</kbd> Move  <kbd>R</kbd> Rotate  <kbd>S</kbd> Scale  <kbd>U</kbd> Undo (${undoStack.length})<br>` +
+    `<kbd>X</kbd><kbd>Y</kbd><kbd>Z</kbd> Axis  <kbd>Enter</kbd> Log  <kbd>Esc</kbd> Deselect` +
+    `</span>`;
 }
 
-function moveSelected(dx, dy, dz) {
+function logSelected() {
   if (!selected) return;
-  selected.position.x += dx;
-  selected.position.y += dy;
-  selected.position.z += dz;
-  if (helper) helper.update();
-  updateHUD();
+  const p = selected.position;
+  const r = selected.rotation;
+  const s = selected.scale;
+  const label = getObjectLabel(selected);
+  const uniform = (s.x === s.y && s.y === s.z);
+  const scaleStr = uniform
+    ? `scale: ${s.x}`
+    : `scale: (${s.x.toFixed(4)}, ${s.y.toFixed(4)}, ${s.z.toFixed(4)})`;
+  console.log(
+    `[${label}] pos: (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})  rot: (${r.x.toFixed(4)}, ${r.y.toFixed(4)}, ${r.z.toFixed(4)})  ${scaleStr}`,
+  );
 }
 
 function updateMouse(event) {
@@ -129,57 +164,44 @@ function updateMouse(event) {
   raycaster.setFromCamera(mouse, state.camera);
 }
 
-function onEditMouseDown(event) {
+let pointerDownPos = new Vector2();
+let pointerWasOnGizmo = false;
+
+function onEditPointerDown(event) {
   if (!active || state.renderer.xr.isPresenting) return;
   if (event.button !== 0) return;
+  pointerDownPos.set(event.clientX, event.clientY);
+  pointerWasOnGizmo = gizmo && gizmo.axis !== null;
+}
+
+function onEditPointerUp(event) {
+  if (!active || state.renderer.xr.isPresenting) return;
+  if (event.button !== 0) return;
+  if (pointerWasOnGizmo) return;
+  if (gizmo && gizmo.dragging) return;
+
+  const dx = event.clientX - pointerDownPos.x;
+  const dy = event.clientY - pointerDownPos.y;
+  if (dx * dx + dy * dy > 25) return;
 
   updateMouse(event);
   const hits = raycaster.intersectObjects(state.scene.children, true);
 
   for (const hit of hits) {
+    if (isGizmoPart(hit.object)) continue;
     if (helper && isDescendant(hit.object, helper)) continue;
     if (isDescendant(hit.object, state.dolly)) continue;
 
     const top = findTopGroup(hit.object);
     if (top === state.dolly || top === helper) continue;
     if (isRoomStructure(top) || isRoomStructure(hit.object)) continue;
+    if (isGizmoPart(top)) continue;
 
-    if (top === selected) {
-      // Start dragging the already-selected object
-      dragPlane.constant = -selected.position.y;
-      const intersection = new Vector3();
-      raycaster.ray.intersectPlane(dragPlane, intersection);
-      dragOffset.subVectors(selected.position, intersection);
-      dragging = true;
-      state.controls.enabled = false;
-      event.preventDefault();
-    } else {
-      selectObject(top);
-    }
+    selectObject(top);
     return;
   }
 
   deselectObject();
-}
-
-function onEditMouseMove(event) {
-  if (!dragging || !selected) return;
-
-  updateMouse(event);
-  const intersection = new Vector3();
-  if (raycaster.ray.intersectPlane(dragPlane, intersection)) {
-    selected.position.x = intersection.x + dragOffset.x;
-    selected.position.z = intersection.z + dragOffset.z;
-    if (helper) helper.update();
-    updateHUD();
-  }
-}
-
-function onEditMouseUp() {
-  if (dragging) {
-    dragging = false;
-    state.controls.enabled = true;
-  }
 }
 
 function onKeyDown(event) {
@@ -188,7 +210,13 @@ function onKeyDown(event) {
     bannerEl.style.display = active ? 'block' : 'none';
     if (navEl) navEl.style.display = active ? 'none' : '';
     if (editEl) editEl.style.display = active ? '' : 'none';
-    if (!active) deselectObject();
+    if (gizmo) gizmo.enabled = active;
+    if (!active) {
+      deselectObject();
+      gizmo.visible = false;
+    } else {
+      gizmo.visible = true;
+    }
     return;
   }
 
@@ -201,76 +229,52 @@ function onKeyDown(event) {
   }
 
   if (event.code === 'Enter' && selected) {
-    const p = selected.position;
-    const ry = selected.rotation.y;
-    const s = selected.scale.x;
-    const label = getObjectLabel(selected);
-    console.log(
-      `[${label}] new Vector3(${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})  // rotY: ${ry}, scale: ${s}`,
-    );
+    logSelected();
     event.preventDefault();
     return;
   }
 
-  if (!selected) return;
-
-  if (event.code === 'Equal' || event.code === 'Minus' || event.code === 'NumpadAdd' || event.code === 'NumpadSubtract') {
+  if (event.code === 'KeyU') {
+    undo();
     event.preventDefault();
-    const scaleFactor = event.shiftKey ? 1.01 : 1.1;
-    const grow = event.code === 'Equal' || event.code === 'NumpadAdd';
-    const factor = grow ? scaleFactor : 1 / scaleFactor;
-    selected.scale.multiplyScalar(factor);
-    if (helper) helper.update();
-    updateHUD();
     return;
   }
 
-  if (event.code === 'BracketLeft' || event.code === 'BracketRight') {
+  if (event.code === 'KeyG') {
+    setMode('translate');
     event.preventDefault();
-    const rotSpeed = event.shiftKey ? 0.01 : 0.05;
-    selected.rotation.y += event.code === 'BracketLeft' ? rotSpeed : -rotSpeed;
-    if (helper) helper.update();
-    updateHUD();
+    return;
+  }
+  if (event.code === 'KeyR') {
+    setMode('rotate');
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'KeyS') {
+    setMode('scale');
+    event.preventDefault();
     return;
   }
 
-  if (!event.code.startsWith('Arrow')) return;
-
-  event.preventDefault();
-  const speed = 0.05;
-
-  if (wallTangent) {
-    switch (event.code) {
-      case 'ArrowLeft':
-        moveSelected(-wallTangent.x * speed, 0, -wallTangent.z * speed);
-        break;
-      case 'ArrowRight':
-        moveSelected(wallTangent.x * speed, 0, wallTangent.z * speed);
-        break;
-      case 'ArrowUp':
-        moveSelected(0, speed, 0);
-        break;
-      case 'ArrowDown':
-        moveSelected(0, -speed, 0);
-        break;
-    }
-  } else {
-    switch (event.code) {
-      case 'ArrowLeft':
-        moveSelected(-speed, 0, 0);
-        break;
-      case 'ArrowRight':
-        moveSelected(speed, 0, 0);
-        break;
-      case 'ArrowUp':
-        if (event.shiftKey) moveSelected(0, speed, 0);
-        else moveSelected(0, 0, -speed);
-        break;
-      case 'ArrowDown':
-        if (event.shiftKey) moveSelected(0, -speed, 0);
-        else moveSelected(0, 0, speed);
-        break;
-    }
+  if (event.code === 'KeyX' && gizmo) {
+    gizmo.showX = true; gizmo.showY = false; gizmo.showZ = false;
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'KeyY' && gizmo) {
+    gizmo.showX = false; gizmo.showY = true; gizmo.showZ = false;
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'KeyZ' && gizmo) {
+    gizmo.showX = false; gizmo.showY = false; gizmo.showZ = true;
+    event.preventDefault();
+    return;
+  }
+  if ((event.code === 'KeyA' || event.code === 'Space') && gizmo) {
+    gizmo.showX = true; gizmo.showY = true; gizmo.showZ = true;
+    event.preventDefault();
+    return;
   }
 }
 
@@ -289,9 +293,27 @@ export function setupEditMode() {
   navEl = document.getElementById('controls-nav');
   editEl = document.getElementById('controls-edit');
 
+  gizmo = new TransformControls(state.camera, state.renderer.domElement);
+  gizmo.setMode('translate');
+  gizmo.setSize(0.8);
+  gizmo.enabled = false;
+  gizmo.visible = false;
+  state.scene.add(gizmo);
+
+  gizmo.addEventListener('dragging-changed', (event) => {
+    if (event.value && selected) saveSnapshot(selected);
+    state.controls.enabled = !event.value;
+    if (helper) helper.update();
+    updateHUD();
+  });
+
+  gizmo.addEventListener('change', () => {
+    if (helper) helper.update();
+    updateHUD();
+  });
+
   window.addEventListener('keydown', onKeyDown);
   const canvas = state.renderer.domElement;
-  canvas.addEventListener('mousedown', onEditMouseDown);
-  canvas.addEventListener('mousemove', onEditMouseMove);
-  canvas.addEventListener('mouseup', onEditMouseUp);
+  canvas.addEventListener('pointerdown', onEditPointerDown);
+  canvas.addEventListener('pointerup', onEditPointerUp);
 }

@@ -534,6 +534,98 @@ const anaglyphRightFragShader = `
   }
 `;
 
+export function createDynamicWall({
+  triggerHitPos,
+  triggerHitSize,
+  triggerSpotPos,
+  triggerSpotTarget,
+  title,
+  titlePos,
+  titleRotY = 0,
+  titleColor = '#aabbcc',
+  titleWidth = 2.0,
+  contentSpotPos,
+  contentSpotTarget,
+  contentNames = [],
+  hideNames = [],
+  onShow,
+  onHide,
+}) {
+  const titleTex = makeTextTexture(title, 'transparent', titleColor, 1024, 128, 56);
+  const titleMesh = new Mesh(
+    new PlaneGeometry(titleWidth, 0.35),
+    new MeshBasicMaterial({ map: titleTex, transparent: true }),
+  );
+  titleMesh.name = 'dynwall_title:' + title.replace(/\s+/g, '_');
+  titleMesh.position.copy(titlePos);
+  titleMesh.rotation.y = titleRotY;
+  titleMesh.visible = false;
+  state.scene.add(titleMesh);
+
+  const contentSpot = new SpotLight(0xffeedd, 0, 6, Math.PI / 10, 0.6, 1);
+  contentSpot.position.copy(contentSpotPos);
+  contentSpot.target.position.copy(contentSpotTarget);
+  state.scene.add(contentSpot);
+  state.scene.add(contentSpot.target);
+
+  const hoverSpot = new SpotLight(0xeeeeff, 0, 0, Math.PI / 12, 0.7, 0);
+  hoverSpot.position.copy(triggerSpotPos);
+  hoverSpot.target.position.copy(triggerSpotTarget);
+  state.scene.add(hoverSpot);
+  state.scene.add(hoverSpot.target);
+
+  const hitBox = new Mesh(
+    new BoxGeometry(triggerHitSize.x, triggerHitSize.y, triggerHitSize.z),
+    new MeshBasicMaterial({ visible: false }),
+  );
+  hitBox.position.copy(triggerHitPos);
+  state.scene.add(hitBox);
+
+  const glowProxy = { _ei: 0 };
+  Object.defineProperty(glowProxy, 'emissiveIntensity', {
+    get() { return this._ei; },
+    set(v) {
+      this._ei = v;
+      hoverSpot.intensity = v * 30;
+    },
+  });
+
+  setTimeout(() => {
+    for (const name of contentNames) {
+      const obj = state.scene.getObjectByName(name);
+      if (obj) obj.visible = false;
+    }
+  }, 2000);
+
+  function setVisible(visible) {
+    titleMesh.visible = visible;
+    contentSpot.intensity = visible ? 40 : 0;
+    for (const name of contentNames) {
+      const obj = state.scene.getObjectByName(name);
+      if (obj) obj.visible = visible;
+    }
+    for (const name of hideNames) {
+      const obj = state.scene.getObjectByName(name);
+      if (obj) obj.visible = !visible;
+    }
+    if (visible && onShow) onShow();
+    if (!visible && onHide) onHide();
+  }
+
+  const frame = {
+    mesh: hitBox,
+    borderMat: glowProxy,
+    target: null,
+    contentPos: null,
+    play: () => { setVisible(true); },
+    stop: () => { setVisible(false); },
+    isPlaying: () => titleMesh.visible,
+  };
+  state.allFrameTargets.push(frame);
+
+  return { frame, setVisible, isVisible: () => titleMesh.visible };
+}
+
 export function createAnaglyphStereo(src, displayWidth, pos, rotY) {
   const loader = new TextureLoader();
   const tex = loader.load(src);

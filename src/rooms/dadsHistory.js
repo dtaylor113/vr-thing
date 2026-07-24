@@ -1,8 +1,8 @@
-import { Group, Vector3, TextureLoader, PlaneGeometry, Box3, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial, Mesh, SRGBColorSpace, CanvasTexture, SpotLight } from 'three';
+import { Group, Vector3, TextureLoader, PlaneGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial, Mesh, SRGBColorSpace, CanvasTexture, SpotLight } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import jsmediatags from 'jsmediatags';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
-import { createFramedPhoto, createVideoScreen, createAnaglyphStereo, createStereoPair, createMuseumPlaque, makeTextTexture, createBorderFrame } from '../content.js';
+import { createFramedPhoto, createVideoScreen, createAnaglyphStereo, createStereoPair, createMuseumPlaque, createBorderFrame, createDynamicWall } from '../content.js';
 import { state } from '../state.js';
 
 
@@ -367,13 +367,11 @@ export function buildDadsHistoryRoom() {
   pdfViewerGroup.add(pdfHitArea);
 
   // --- "Work" section on east wall (toggled by computer click) ---
-  // PDF viewer on the right side (lower Z = right when facing east wall)
   const workWallX = ewx;
-  const pdfZ = 1.2;
-  pdfViewerGroup.position.set(workWallX, 2.3, pdfZ);
+  const pdfZ = 1.55;
+  pdfViewerGroup.position.set(workWallX, 2.00, pdfZ);
   pdfViewerGroup.rotation.y = -Math.PI / 2;
 
-  // Hackathon videos stacked vertically on the left side (higher Z = left)
   const hackZ = 3.5;
   createVideoScreen('/video/Dave/DavesHackathon_2022.mp4', 1.1,
     new Vector3(24.96, 3.05, hackZ), -Math.PI / 2, { keepActiveFrame: true });
@@ -382,67 +380,28 @@ export function buildDadsHistoryRoom() {
   createVideoScreen('/video/Dave/DavesHackathon2025.mp4', 1.1,
     new Vector3(24.96, 1.10, hackZ), -Math.PI / 2, { keepActiveFrame: true });
 
-  // "Work" wall title centered above the work content
   const workCenterZ = (pdfZ + hackZ) / 2;
-  const workTitleTex = makeTextTexture('Work', 'transparent', '#aabbcc', 1024, 128, 72);
-  const workTitle = new Mesh(
-    new PlaneGeometry(2.0, 0.3),
-    new MeshBasicMaterial({ map: workTitleTex, transparent: true }),
-  );
-  workTitle.position.set(workWallX - 0.02, 3.6, workCenterZ);
-  workTitle.rotation.y = -Math.PI / 2;
-  workTitle.visible = false;
-  state.scene.add(workTitle);
+  const pcPos = new Vector3(23.95, 1.15, -1.14);
 
-  // Spotlight illuminating the Work section from above
-  const workSpot = new SpotLight(0xffeedd, 0, 6, Math.PI / 10, 0.6, 1);
-  workSpot.position.set(workWallX - 1.5, 3.9, workCenterZ);
-  workSpot.target.position.set(workWallX, 2.0, workCenterZ);
-  state.scene.add(workSpot);
-  state.scene.add(workSpot.target);
-
-  // Track hackathon video names for show/hide
-  const hackathonVideoNames = ['video:DavesHackathon_2022.mp4', 'video:DavesHackathon2023.mp4', 'video:DavesHackathon2025.mp4'];
-
-
-  function setWorkSectionVisible(visible) {
-    pdfViewerGroup.visible = visible;
-    workTitle.visible = visible;
-    workSpot.intensity = visible ? 40 : 0;
-    // Show/hide hackathon video frames
-    for (const name of hackathonVideoNames) {
-      const obj = state.scene.getObjectByName(name);
-      if (obj) obj.visible = visible;
-    }
-    // Toggle Dave photo and wooden frame inversely
-    const davePhoto = state.scene.getObjectByName('Dave_photo');
-    const woodenFrame = state.scene.getObjectByName('wooden_frame');
-    if (davePhoto) davePhoto.visible = !visible;
-    if (woodenFrame) woodenFrame.visible = !visible;
-  }
-
-  // Hide hackathon videos initially (they appear when computer is clicked)
-  setTimeout(() => {
-    for (const name of hackathonVideoNames) {
-      const obj = state.scene.getObjectByName(name);
-      if (obj) obj.visible = false;
-    }
-  }, 2000);
-
-  const pcFrame = {
-    mesh: null,
-    borderMat: null,
-    target: null,
-    contentPos: null,
-    play: () => {
-      setWorkSectionVisible(true);
-      renderPage(currentPage);
-    },
-    stop: () => {
-      setWorkSectionVisible(false);
-    },
-    isPlaying: () => pdfViewerGroup.visible,
-  };
+  const workWall = createDynamicWall({
+    triggerHitPos: new Vector3(pcPos.x, pcPos.y + 0.25, pcPos.z),
+    triggerHitSize: new Vector3(0.6, 0.5, 0.5),
+    triggerSpotPos: new Vector3(pcPos.x, pcPos.y + 2.5, pcPos.z),
+    triggerSpotTarget: new Vector3(pcPos.x, pcPos.y, pcPos.z),
+    title: 'Work',
+    titlePos: new Vector3(workWallX - 0.02, 3.6, workCenterZ),
+    titleRotY: -Math.PI / 2,
+    contentSpotPos: new Vector3(workWallX - 1.5, 3.9, workCenterZ),
+    contentSpotTarget: new Vector3(workWallX, 2.0, workCenterZ),
+    contentNames: [
+      'pdf_viewer',
+      'video:DavesHackathon_2022.mp4',
+      'video:DavesHackathon2023.mp4',
+      'video:DavesHackathon2025.mp4',
+    ],
+    hideNames: ['Dave_photo', 'wooden_frame'],
+    onShow: () => renderPage(currentPage),
+  });
 
   // Register PDF viewer as a clickable frame (teleport to eye level in front of it)
   const pdfBorderMat = pdfBorder.userData.frameMat;
@@ -450,61 +409,22 @@ export function buildDadsHistoryRoom() {
     mesh: pdfHitArea,
     borderMat: pdfBorderMat,
     target: new Vector3(workWallX - 2.0, 1.6, pdfZ),
-    contentPos: new Vector3(workWallX, 2.3, pdfZ),
+    contentPos: new Vector3(workWallX, 2.0, pdfZ),
     keepActiveFrame: true,
-    play: () => { state.activeFrame = pcFrame; },
+    play: () => { state.activeFrame = workWall.frame; },
     stop: () => {},
     isPlaying: () => false,
   });
 
+  // Retro PC model (visual only — interaction handled by dynamic wall)
   gltfLoader.load('/models/retro-pc.glb', (gltf) => {
     const pc = gltf.scene;
     pc.name = 'retro_pc';
     pc.scale.setScalar(0.004806);
-    pc.position.set(23.95, 1.15, -1.14);
+    pc.position.copy(pcPos);
     pc.rotation.y = pcRotY;
     state.scene.add(pc);
-
-    const pcHit = new Mesh(
-      new BoxGeometry(0.6, 0.5, 0.5),
-      new MeshBasicMaterial({ visible: false }),
-    );
-    pcHit.position.copy(pc.position);
-    pcHit.position.y += 0.25;
-    pcHit.rotation.y = pc.rotation.y;
-    state.scene.add(pcHit);
-
-    const pcGlowProxy = { _ei: 0 };
-    Object.defineProperty(pcGlowProxy, 'emissiveIntensity', {
-      get() { return this._ei; },
-      set(v) {
-        this._ei = v;
-        pc.traverse((child) => {
-          if (child.isMesh && child.material) {
-            if (!child.material._cloned) {
-              child.material = child.material.clone();
-              child.material.emissive = child.material.emissive || new (child.material.color.constructor)(0x44aaff);
-              child.material.emissive.set(0x44aaff);
-              child.material._cloned = true;
-            }
-            child.material.emissiveIntensity = v;
-          }
-        });
-      },
-    });
-
-    state._pcHit = pcHit;
-    state._pcGlow = pcGlowProxy;
   }, undefined, (err) => console.warn('Retro PC GLB load error:', err));
-
-  const waitForPC = setInterval(() => {
-    if (state._pcHit) {
-      clearInterval(waitForPC);
-      pcFrame.mesh = state._pcHit;
-      pcFrame.borderMat = state._pcGlow;
-      state.allFrameTargets.push(pcFrame);
-    }
-  }, 100);
 
   state.allFrameTargets.push({
     mesh: prevBtn,
@@ -517,7 +437,7 @@ export function buildDadsHistoryRoom() {
         currentPage--;
         renderPage(currentPage);
       }
-      state.activeFrame = pcFrame;
+      state.activeFrame = workWall.frame;
     },
     stop: () => {},
     isPlaying: () => pdfViewerGroup.visible,
@@ -534,7 +454,7 @@ export function buildDadsHistoryRoom() {
         currentPage++;
         renderPage(currentPage);
       }
-      state.activeFrame = pcFrame;
+      state.activeFrame = workWall.frame;
     },
     stop: () => {},
     isPlaying: () => pdfViewerGroup.visible,
@@ -549,7 +469,7 @@ export function buildDadsHistoryRoom() {
     play: () => {
       currentPage = 1;
       renderPage(currentPage);
-      state.activeFrame = pcFrame;
+      state.activeFrame = workWall.frame;
     },
     stop: () => {},
     isPlaying: () => pdfViewerGroup.visible,
@@ -562,7 +482,7 @@ export function buildDadsHistoryRoom() {
     contentPos: null,
     isSubControl: true,
     play: () => {
-      setWorkSectionVisible(false);
+      workWall.setVisible(false);
       state.activeFrame = null;
     },
     stop: () => {},
