@@ -50,6 +50,15 @@ function isRoomStructure(obj) {
   return false;
 }
 
+function isObjectVisible(obj) {
+  let c = obj;
+  while (c) {
+    if (c.visible === false) return false;
+    c = c.parent;
+  }
+  return true;
+}
+
 function isGizmoPart(obj) {
   if (!gizmo) return false;
   let c = obj;
@@ -191,6 +200,7 @@ function onEditPointerUp(event) {
     if (isGizmoPart(hit.object)) continue;
     if (helper && isDescendant(hit.object, helper)) continue;
     if (isDescendant(hit.object, state.dolly)) continue;
+    if (!isObjectVisible(hit.object)) continue;
 
     const top = findTopGroup(hit.object);
     if (top === state.dolly || top === helper) continue;

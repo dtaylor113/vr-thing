@@ -1,7 +1,7 @@
 import { Vector3, CylinderGeometry, MeshStandardMaterial, MeshBasicMaterial, Mesh, PlaneGeometry, TextureLoader, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
-import { createVideoScreen, createFramedPhoto, createDynamicWall, makeTextTexture } from '../content.js';
+import { createVideoScreen, createFramedPhoto, createDynamicWall, createMuseumPlaque, makeTextTexture } from '../content.js';
 import { state } from '../state.js';
 
 export const LAURA_X = -20;
@@ -44,10 +44,23 @@ export function buildLaurasRoom() {
   const defaultWallNames = ['laura_childhood_title', 'photo:LauraSalior.jpg', 'photo:LauraOnThePhone.jpg'];
 
   // --- Tribute content on back wall (hidden initially) ---
-  createVideoScreen('/video/FlashMob.mp4', 2.66,
-    new Vector3(LAURA_X - 2, 2.0, bz), 0, { keepActiveFrame: true });
-  createVideoScreen('/video/Laura/LauraTributeAward.mp4', 1.5,
-    new Vector3(LAURA_X + 2, 2.0, bz), 0, { keepActiveFrame: true });
+  createVideoScreen('/video/FlashMob.mp4', 1.8,
+    new Vector3(LAURA_X - 3.5, 2.0, bz), 0, { keepActiveFrame: true, thumbTime: 15 });
+  createVideoScreen('/video/Laura/LauraTributeAward.mp4', 1.3,
+    new Vector3(LAURA_X + 3.5, 2.0, bz), 0, { keepActiveFrame: true });
+
+  // Newspaper article plaque (center of tribute wall, museum-style with spotlight)
+  const articlePlaque = createMuseumPlaque([
+    'Laura Taylor was one of two featured honorees at the 36th Annual Tribute Road Race, held Saturday, May 10, 2014 in Clinton, Massachusetts. The Tribute is an annual 5-mile run that supports local scholarships at Clinton High School.',
+    'Before the race, Laura\u2019s friend Mandy Corfey organized a surprise flash mob on Church Street in front of Clinton Elementary School to honor Laura \u2014 who had always wanted to see one. Family members, friends, and Laura\u2019s husband danced to \u201CBuild Me Up Buttercup.\u201D',
+    'The race\u2019s 36th running proved to be one of the most exciting in its storied history. Midway through, a fire broke out in a van on Chace Street near the 2-mile mark, bringing the Clinton Fire Department to the scene. And in front of the Old Timer Restaurant, longtime Tribute runner Dan DiTullio proposed to Missy Amelotte \u2014 she said yes, and they crossed the finish line together.',
+    'Participants wore matching custom T-shirts to show camaraderie on the hilly course for Laura and co-honoree Ed Peete. A total of 277 runners finished the grueling five-miler, culminating in an award ceremony and community raffle at the Old Timer restaurant.',
+  ], 3.81, new Vector3(-19.92, 1.87, bz), 0, 'tribute_article', {
+    canvasW: 1400, canvasH: 1000, keepActiveFrame: true,
+    masthead: { left: 'telegram.com', right: 'TELEGRAM & GAZETTE' },
+    byline: 'Bill Marsh, ITEM STAFF  \u2014  May 17, 2014',
+  });
+  articlePlaque.visible = false;
 
   // --- Medallion + table (trigger for tribute dynamic wall) ---
   const gltfLoader = new GLTFLoader();
@@ -62,15 +75,15 @@ export function buildLaurasRoom() {
   });
 
   const texLoader = new TextureLoader();
-  const logoTex = texLoader.load('/images/Laura/TributeRoadRace.png');
+  const logoTex = texLoader.load('/images/Laura/tribute/TributeRoadRace.png');
   logoTex.colorSpace = SRGBColorSpace;
 
   const coin = new Mesh(
     new CylinderGeometry(0.18, 0.18, 0.03, 64),
     [
       new MeshStandardMaterial({ color: 0xc9a84c, metalness: 0.7, roughness: 0.3 }),
-      new MeshStandardMaterial({ map: logoTex, metalness: 0.3, roughness: 0.4 }),
-      new MeshStandardMaterial({ map: logoTex, metalness: 0.3, roughness: 0.4 }),
+      new MeshBasicMaterial({ map: logoTex }),
+      new MeshBasicMaterial({ map: logoTex }),
     ],
   );
   coin.name = 'tribute_medallion';
@@ -84,13 +97,11 @@ export function buildLaurasRoom() {
     triggerHitSize: new Vector3(0.8, 1.5, 0.8),
     triggerSpotPos: new Vector3(-16.15, 3.0, -3.54),
     triggerSpotTarget: new Vector3(-16.15, 1.0, -3.54),
-    title: 'Tribute Road Race Honoree',
-    titlePos: new Vector3(LAURA_X, 3.5, bz),
+    title: '36th Annual Tribute Road Race',
+    titlePos: new Vector3(LAURA_X, 3.6, bz),
     titleRotY: 0,
-    titleWidth: 3.5,
-    contentSpotPos: new Vector3(LAURA_X, 3.9, bz + 1.5),
-    contentSpotTarget: new Vector3(LAURA_X, 2.0, bz),
-    contentNames: ['video:FlashMob.mp4', 'video:LauraTributeAward.mp4'],
+    titleWidth: 5.5,
+    contentNames: ['video:FlashMob.mp4', 'video:LauraTributeAward.mp4', 'plaque:tribute_article'],
     hideNames: defaultWallNames,
   });
 

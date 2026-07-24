@@ -144,20 +144,95 @@ export function createBorderFrame(contentW, contentH, borderW) {
   return g;
 }
 
-export function createMuseumPlaque(paragraphs, displayW, pos, rotY, label, { canvasW, canvasH } = {}) {
+export function createMuseumPlaque(paragraphs, displayW, pos, rotY, label, { canvasW, canvasH, keepActiveFrame, masthead, byline } = {}) {
   const pw = canvasW || 512, ph = canvasH || 900;
   const canvas = document.createElement('canvas');
   canvas.width = pw;
   canvas.height = ph;
   const ctx = canvas.getContext('2d');
 
+  const bodyFont = 'italic 40px Garamond, "Cormorant Garamond", "Palatino Linotype", "Book Antiqua", serif';
   ctx.fillStyle = '#f0e8d8';
-  ctx.font = 'italic 40px Garamond, "Cormorant Garamond", "Palatino Linotype", "Book Antiqua", serif';
+  ctx.font = bodyFont;
   ctx.textBaseline = 'top';
-  const margin = 40;
+  const margin = 24;
   const lineH = 54;
   const paraGap = 40;
   const maxW = pw - margin * 2;
+
+  let curY = margin;
+
+  if (masthead) {
+    const serifStack = 'Georgia, "Times New Roman", Times, serif';
+    const centerX = pw / 2;
+
+    ctx.font = `bold 28px ${serifStack}`;
+    const rightText = masthead.right || '';
+    function drawSpaced(text, x, y, spacing) {
+      for (let i = 0; i < text.length; i++) {
+        ctx.fillText(text[i], x, y);
+        x += ctx.measureText(text[i]).width + spacing;
+      }
+    }
+    let spacedW = 0;
+    for (let i = 0; i < rightText.length; i++) {
+      spacedW += ctx.measureText(rightText[i]).width + 2;
+    }
+    spacedW -= 2;
+
+    ctx.font = `normal 28px ${serifStack}`;
+    const leftText = masthead.left || '';
+    const leftW = ctx.measureText(leftText).width;
+
+    const sep = '  |  ';
+    const sepW = ctx.measureText(sep).width;
+    const totalW = leftW + sepW + spacedW;
+
+    const scale = totalW > maxW ? maxW / totalW : 1;
+    const fontSize = Math.floor(28 * scale);
+    ctx.font = `normal ${fontSize}px ${serifStack}`;
+    const sLeftW = ctx.measureText(leftText).width;
+    const sSepW = ctx.measureText(sep).width;
+    ctx.font = `bold ${fontSize}px ${serifStack}`;
+    let sSpacedW = 0;
+    const spacing = 2 * scale;
+    for (let i = 0; i < rightText.length; i++) {
+      sSpacedW += ctx.measureText(rightText[i]).width + spacing;
+    }
+    sSpacedW -= spacing;
+    const sTotalW = sLeftW + sSepW + sSpacedW;
+    const startX = centerX - sTotalW / 2;
+
+    ctx.fillStyle = '#000000';
+    ctx.font = `normal ${fontSize}px ${serifStack}`;
+    ctx.fillText(leftText, startX, curY);
+    ctx.fillText(sep, startX + sLeftW, curY);
+
+    ctx.font = `bold ${fontSize}px ${serifStack}`;
+    drawSpaced(rightText, startX + sLeftW + sSepW, curY, spacing);
+
+    curY += Math.floor(fontSize * 1.6);
+
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(margin, curY);
+    ctx.lineTo(pw - margin, curY);
+    ctx.stroke();
+    curY += 16;
+  }
+
+  if (byline) {
+    ctx.fillStyle = '#000000';
+    ctx.font = 'normal 22px Georgia, "Times New Roman", serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(byline, pw / 2, curY);
+    ctx.textAlign = 'left';
+    curY += 44;
+  }
+
+  ctx.fillStyle = '#f0e8d8';
+  ctx.font = bodyFont;
 
   function wrapText(text, x, startY) {
     const words = text.split(' ');
@@ -177,7 +252,6 @@ export function createMuseumPlaque(paragraphs, displayW, pos, rotY, label, { can
     return y;
   }
 
-  let curY = margin;
   for (let i = 0; i < paragraphs.length; i++) {
     curY = wrapText(paragraphs[i], margin, curY);
     if (i < paragraphs.length - 1) curY += paraGap;
@@ -215,7 +289,7 @@ export function createMuseumPlaque(paragraphs, displayW, pos, rotY, label, { can
     1.6,
     pos.z + Math.cos(rotY) * standoff,
   );
-  state.allFrameTargets.push({
+  const frameEntry = {
     mesh,
     borderMat: glowProxy,
     target,
@@ -223,7 +297,9 @@ export function createMuseumPlaque(paragraphs, displayW, pos, rotY, label, { can
     play: null,
     stop: null,
     isPlaying: () => false,
-  });
+  };
+  if (keepActiveFrame) frameEntry.keepActiveFrame = true;
+  state.allFrameTargets.push(frameEntry);
 
   return mesh;
 }
@@ -305,7 +381,7 @@ export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hi
   return group;
 }
 
-export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, keepActiveFrame } = {}) {
+export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, keepActiveFrame, thumbTime } = {}) {
   const vid = document.createElement('video');
   vid.src = src;
   vid.crossOrigin = 'anonymous';
@@ -415,7 +491,7 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
       const frameExtra = keepActiveFrame ? { keepActiveFrame: true } : undefined;
       registerFrame(hitArea, border, h, displayWidth, pos, rotY, play, stop, isPlaying, undefined, frameExtra);
 
-      vid.currentTime = Math.min(5.0, vid.duration * 0.05);
+      vid.currentTime = thumbTime != null ? thumbTime : Math.min(5.0, vid.duration * 0.05);
     });
 
     function tryGrab() {
@@ -553,7 +629,7 @@ export function createDynamicWall({
   onShow,
   onHide,
 }) {
-  const titleTex = makeTextTexture(title, 'transparent', titleColor, 1024, 128, 72);
+  const titleTex = makeTextTexture(title, 'transparent', titleColor, 2048, 128, 72);
   const titleMesh = new Mesh(
     new PlaneGeometry(titleWidth, 0.4),
     new MeshBasicMaterial({ map: titleTex, transparent: true }),
@@ -564,11 +640,14 @@ export function createDynamicWall({
   titleMesh.visible = false;
   state.scene.add(titleMesh);
 
-  const contentSpot = new SpotLight(0xffeedd, 0, 6, Math.PI / 10, 0.6, 1);
-  contentSpot.position.copy(contentSpotPos);
-  contentSpot.target.position.copy(contentSpotTarget);
-  state.scene.add(contentSpot);
-  state.scene.add(contentSpot.target);
+  let contentSpot = null;
+  if (contentSpotPos && contentSpotTarget) {
+    contentSpot = new SpotLight(0xffeedd, 0, 6, Math.PI / 10, 0.6, 1);
+    contentSpot.position.copy(contentSpotPos);
+    contentSpot.target.position.copy(contentSpotTarget);
+    state.scene.add(contentSpot);
+    state.scene.add(contentSpot.target);
+  }
 
   const hoverSpot = new SpotLight(0xeeeeff, 0, 0, Math.PI / 12, 0.7, 0);
   hoverSpot.position.copy(triggerSpotPos);
@@ -601,7 +680,7 @@ export function createDynamicWall({
 
   function setVisible(visible) {
     titleMesh.visible = visible;
-    contentSpot.intensity = visible ? 40 : 0;
+    if (contentSpot) contentSpot.intensity = visible ? 40 : 0;
     for (const name of contentNames) {
       const obj = state.scene.getObjectByName(name);
       if (obj) obj.visible = visible;
