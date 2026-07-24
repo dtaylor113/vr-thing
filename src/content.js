@@ -247,7 +247,7 @@ function registerFrame(mesh, border, contentH, contentW, pos, rotY, play, stop, 
   });
 }
 
-export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hideNameplate, standoff } = {}) {
+export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hideNameplate, standoff, keepActiveFrame } = {}) {
   const group = new Group();
   group.name = 'photo:' + src.split('/').pop();
 
@@ -255,6 +255,7 @@ export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hi
   group.add(border);
 
   const tex = new TextureLoader().load(src);
+  tex.colorSpace = SRGBColorSpace;
   const photo = new Mesh(
     new PlaneGeometry(photoW, photoH),
     new MeshBasicMaterial({ map: tex }),
@@ -298,7 +299,8 @@ export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hi
     group.add(speaker);
   }
 
-  registerFrame(hitArea, border, photoH, photoW, pos, rotY, play, stop, isPlaying, standoff);
+  const extraProps = keepActiveFrame ? { keepActiveFrame: true } : undefined;
+  registerFrame(hitArea, border, photoH, photoW, pos, rotY, play, stop, isPlaying, standoff, extraProps);
 
   return group;
 }
@@ -543,7 +545,7 @@ export function createDynamicWall({
   titlePos,
   titleRotY = 0,
   titleColor = '#aabbcc',
-  titleWidth = 2.0,
+  titleWidth = 3.0,
   contentSpotPos,
   contentSpotTarget,
   contentNames = [],
@@ -551,9 +553,9 @@ export function createDynamicWall({
   onShow,
   onHide,
 }) {
-  const titleTex = makeTextTexture(title, 'transparent', titleColor, 1024, 128, 56);
+  const titleTex = makeTextTexture(title, 'transparent', titleColor, 1024, 128, 72);
   const titleMesh = new Mesh(
-    new PlaneGeometry(titleWidth, 0.35),
+    new PlaneGeometry(titleWidth, 0.4),
     new MeshBasicMaterial({ map: titleTex, transparent: true }),
   );
   titleMesh.name = 'dynwall_title:' + title.replace(/\s+/g, '_');
