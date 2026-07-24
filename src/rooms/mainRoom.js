@@ -1,8 +1,8 @@
-import { Vector3 } from 'three';
+import { Vector3, TextureLoader, PlaneGeometry, MeshBasicMaterial, Mesh, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { state } from '../state.js';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D, ROOM_H } from '../room.js';
-import { createVideoScreen } from '../content.js';
+import { createVideoScreen, createFramedPhoto } from '../content.js';
 import { HIST_X } from './dadsHistory.js';
 import { LAURA_X } from './laurasRoom.js';
 
@@ -104,6 +104,32 @@ export function buildMainRoom() {
     frame.rotation.y = 1.451;
     state.scene.add(frame);
   });
+
+  // Wedding photo on Our Family wall (separate photo + wooden frame, like Dave's room)
+  const usTex = new TextureLoader().load('/images/us.gif');
+  usTex.colorSpace = SRGBColorSpace;
+  const usPhoto = new Mesh(
+    new PlaneGeometry(1.4, 1.87),
+    new MeshBasicMaterial({ map: usTex }),
+  );
+  usPhoto.name = 'us_photo';
+  usPhoto.position.set(4.96, 2.33, -0.06);
+  usPhoto.rotation.y = -Math.PI / 2;
+  state.scene.add(usPhoto);
+
+  gltfLoader.load('/models/simple_wooden_picture_frame.glb', (gltf) => {
+    const wframe = gltf.scene;
+    wframe.name = 'us_wooden_frame';
+    wframe.scale.setScalar(0.02);
+    wframe.position.set(4.97, 2.33, 0.73);
+    wframe.rotation.y = -Math.PI / 2;
+    wframe.rotation.z = Math.PI / 2;
+    state.scene.add(wframe);
+  });
+
+  // Wedding invitation on Our Family wall
+  createFramedPhoto('/images/invitation.png', 1.2, 1.2,
+    new Vector3(4.96, 2.40, -1.60), -Math.PI / 2);
 
   // South wall (front, z = +5)
   const sz = ROOM_D / 2 - 0.04;
