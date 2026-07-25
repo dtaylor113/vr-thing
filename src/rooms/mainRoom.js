@@ -105,27 +105,18 @@ export function buildMainRoom() {
     state.scene.add(frame);
   });
 
-  // Wedding photo on Our Family wall (separate photo + wooden frame, like Dave's room)
-  const usTex = new TextureLoader().load('/images/us.gif');
+  // Wedding photo on Our Family wall (transparent cutout, no frame)
+  const usTex = new TextureLoader().load('/images/us.png');
   usTex.colorSpace = SRGBColorSpace;
   const usPhoto = new Mesh(
     new PlaneGeometry(1.4, 1.87),
-    new MeshBasicMaterial({ map: usTex }),
+    new MeshBasicMaterial({ map: usTex, transparent: true }),
   );
   usPhoto.name = 'us_photo';
-  usPhoto.position.set(4.96, 2.33, -0.06);
+  usPhoto.position.set(4.96, 2.35, 0.05);
+  usPhoto.scale.set(1.3257, 1.1979, 1.0);
   usPhoto.rotation.y = -Math.PI / 2;
   state.scene.add(usPhoto);
-
-  gltfLoader.load('/models/simple_wooden_picture_frame.glb', (gltf) => {
-    const wframe = gltf.scene;
-    wframe.name = 'us_wooden_frame';
-    wframe.scale.setScalar(0.02);
-    wframe.position.set(4.97, 2.33, 0.73);
-    wframe.rotation.y = -Math.PI / 2;
-    wframe.rotation.z = Math.PI / 2;
-    state.scene.add(wframe);
-  });
 
   // Wedding invitation on Our Family wall
   createFramedPhoto('/images/invitation.png', 1.2, 1.2,
