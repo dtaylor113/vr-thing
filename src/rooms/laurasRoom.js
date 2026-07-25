@@ -1,7 +1,7 @@
 import { Vector3, CylinderGeometry, MeshStandardMaterial, MeshBasicMaterial, Mesh, PlaneGeometry, TextureLoader, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
-import { createVideoScreen, createFramedPhoto, createDynamicWall, createMuseumPlaque, makeTextTexture } from '../content.js';
+import { createVideoScreen, createFramedPhoto, createDynamicWall, createMuseumPlaque, makeTextTexture, createSlideshow } from '../content.js';
 import { state } from '../state.js';
 
 export const LAURA_X = -20;
@@ -45,9 +45,25 @@ export function buildLaurasRoom() {
 
   // --- Tribute content on back wall (hidden initially) ---
   createVideoScreen('/video/FlashMob.mp4', 1.8,
-    new Vector3(LAURA_X - 3.5, 2.0, bz), 0, { keepActiveFrame: true, thumbTime: 15 });
-  createVideoScreen('/video/Laura/LauraTributeAward.mp4', 1.3,
-    new Vector3(LAURA_X + 3.5, 2.0, bz), 0, { keepActiveFrame: true });
+    new Vector3(LAURA_X - 3.5, 2.8, bz), 0, { keepActiveFrame: true, thumbTime: 30 });
+
+  // Laura cutout (transparent PNG, no frame)
+  const lauraTex = new TextureLoader().load('/images/Laura/tribute/LauraTaDa.png');
+  lauraTex.colorSpace = SRGBColorSpace;
+  const lauraCutout = new Mesh(
+    new PlaneGeometry(1.2, 1.33),
+    new MeshBasicMaterial({ map: lauraTex, transparent: true }),
+  );
+  lauraCutout.name = 'laura_tada';
+  lauraCutout.position.set(-23.50, 1.01, bz + 0.02);
+  lauraCutout.scale.set(1.517, 1.3884, 1.0);
+  state.scene.add(lauraCutout);
+  createVideoScreen('/video/Laura/LauraTributeAward.mp4', 1.04,
+    new Vector3(-16.50, 2.73, bz), 0, { keepActiveFrame: true });
+
+  // Family photo below LauraTributeAward video
+  createFramedPhoto('/images/Laura/tribute/family.jpg', 1.4, 0.93,
+    new Vector3(-16.50, 0.90, bz), 0, { keepActiveFrame: true });
 
   // Newspaper article plaque (center of tribute wall, museum-style with spotlight)
   const articlePlaque = createMuseumPlaque([
@@ -101,35 +117,21 @@ export function buildLaurasRoom() {
     titlePos: new Vector3(LAURA_X, 3.6, bz),
     titleRotY: 0,
     titleWidth: 5.5,
-    contentNames: ['video:FlashMob.mp4', 'video:LauraTributeAward.mp4', 'plaque:tribute_article'],
+    contentNames: ['video:FlashMob.mp4', 'video:LauraTributeAward.mp4', 'plaque:tribute_article', 'laura_tada', 'photo:family.jpg'],
     hideNames: defaultWallNames,
   });
 
-  // --- Cake photos on back wall (hidden initially, toggled by cake) ---
+  // --- Cake slideshow on back wall (hidden initially, toggled by cake) ---
   const cakePhotos = [
     'daves-40th.jpeg', 'easter.png', 'grampa-tyler-mm-cake.jpeg',
     'mason-car.jpeg', 'pin-wheel-2.jpeg', 'pin-wheel.png', 'Pokeball_.jpeg',
     'PowerRanger-Red.jpeg', 'PowerRangerBlue.jpeg', 'PowerRangerGreen.jpeg',
     'present-cakes.jpeg', 'spencer-truck.jpeg', 'spencer_bday.jpeg', 'tic-tac-toe.png',
   ];
-  const cakeContentNames = cakePhotos.map((f) => 'photo:' + f);
+  const cakeImagePaths = cakePhotos.map((f) => `/images/Laura/cakes/${f}`);
+  const cakeContentNames = ['slideshow:cakes'];
 
-  const CAKE_COLS = 7;
-  const CAKE_ROWS = 2;
-  const cakeColSpacing = 1.25;
-  const cakeStartX = LAURA_X - (CAKE_COLS - 1) * cakeColSpacing / 2;
-  const cakeRowYs = [2.6, 1.2];
-  const cakePhotoW = 0.8;
-  const cakePhotoH = 0.6;
-
-  cakePhotos.forEach((file, i) => {
-    const col = i % CAKE_COLS;
-    const row = Math.floor(i / CAKE_COLS);
-    const x = cakeStartX + col * cakeColSpacing;
-    const y = cakeRowYs[row];
-    createFramedPhoto(`/images/Laura/cakes/${file}`, cakePhotoW, cakePhotoH,
-      new Vector3(x, y, bz), 0, { keepActiveFrame: true, standoff: 0.8 });
-  });
+  createSlideshow(cakeImagePaths, 3.5, new Vector3(LAURA_X, 2.0, bz), 0, { keepActiveFrame: true });
 
   // --- Cake table + cake model (trigger for cakes dynamic wall) ---
   const cakeTableX = -23.94;

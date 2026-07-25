@@ -779,3 +779,216 @@ export function createAnaglyphStereo(src, displayWidth, pos, rotY) {
   };
 }
 
+export function createSlideshow(imagePaths, displayWidth, pos, rotY, { interval = 3000, keepActiveFrame } = {}) {
+  const group = new Group();
+  const dirName = imagePaths[0] ? imagePaths[0].split('/').slice(-2, -1)[0] : 'slides';
+  group.name = 'slideshow:' + dirName;
+
+  const images = [];
+  let currentIdx = 0;
+  let timerId = null;
+  let currentInterval = interval;
+  let playing = false;
+
+  const canvasW = 1024;
+  const canvasH = 768;
+  const aspect = canvasH / canvasW;
+  const displayH = displayWidth * aspect;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasW;
+  canvas.height = canvasH;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  const slideTex = new CanvasTexture(canvas);
+  slideTex.colorSpace = SRGBColorSpace;
+
+  const screen = new Mesh(
+    new PlaneGeometry(displayWidth, displayH),
+    new MeshBasicMaterial({ map: slideTex }),
+  );
+  screen.position.z = 0.015;
+  group.add(screen);
+
+  const border = createBorderFrame(displayWidth, displayH, 0.07);
+  group.add(border);
+
+  const hitArea = new Mesh(
+    new PlaneGeometry(displayWidth + 0.16, displayH + 0.16),
+    new MeshBasicMaterial({ visible: false }),
+  );
+  hitArea.position.z = 0.02;
+  group.add(hitArea);
+
+  const nameplate = makeNameplate(filenameToLabel(imagePaths[0] || 'slideshow'), displayWidth);
+  nameplate.position.set(0, -displayH / 2 - 0.18, 0.01);
+  group.add(nameplate);
+
+  function drawSlide(idx) {
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+    const img = images[idx];
+    if (img && img.complete && img.naturalWidth) {
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      const scale = Math.min(canvasW / iw, canvasH / ih);
+      const dw = iw * scale, dh = ih * scale;
+      ctx.drawImage(img, (canvasW - dw) / 2, (canvasH - dh) / 2, dw, dh);
+    }
+    slideTex.needsUpdate = true;
+    const npTex = makeNameplateTexture(filenameToLabel(imagePaths[idx]));
+    nameplate.material.map = npTex;
+    nameplate.material.needsUpdate = true;
+    updateCounter();
+  }
+
+  function advance(delta) {
+    currentIdx = (currentIdx + delta + imagePaths.length) % imagePaths.length;
+    drawSlide(currentIdx);
+    resetTimer();
+  }
+
+  function resetTimer() {
+    if (timerId) clearInterval(timerId);
+    if (playing) {
+      timerId = setInterval(() => advance(1), currentInterval);
+    }
+  }
+
+  function startSlideshow() {
+    playing = true;
+    drawSlide(currentIdx);
+    resetTimer();
+  }
+
+  function stopSlideshow() {
+    playing = false;
+    if (timerId) { clearInterval(timerId); timerId = null; }
+  }
+
+  imagePaths.forEach((path, i) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.src = path;
+    img.onload = () => { if (i === 0 && !playing) drawSlide(0); };
+    images.push(img);
+  });
+
+  // --- Control buttons ---
+  const btnY = -displayH / 2 - 0.45;
+  const btnH = 0.2;
+
+  function makeBtn(label, w) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const x = c.getContext('2d');
+    x.fillStyle = '#333';
+    x.fillRect(0, 0, 256, 64);
+    x.strokeStyle = '#888';
+    x.lineWidth = 2;
+    x.strokeRect(2, 2, 252, 60);
+    x.fillStyle = '#eee';
+    x.font = 'bold 32px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(label, 128, 32);
+    const t = new CanvasTexture(c);
+    const m = new Mesh(new PlaneGeometry(w, btnH), new MeshBasicMaterial({ map: t }));
+    return { mesh: m, canvas: c, ctx: x, tex: t, label };
+  }
+
+  function setActive(btn, active) {
+    const x = btn.ctx;
+    x.fillStyle = active ? '#225588' : '#333';
+    x.fillRect(0, 0, 256, 64);
+    x.strokeStyle = active ? '#66bbff' : '#888';
+    x.lineWidth = 2;
+    x.strokeRect(2, 2, 252, 60);
+    x.fillStyle = '#eee';
+    x.font = 'bold 32px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(btn.label, 128, 32);
+    btn.tex.needsUpdate = true;
+  }
+
+  const prevBtn = makeBtn('\u25C0 Prev', 0.6);
+  prevBtn.mesh.position.set(-1.05, btnY, 0.02);
+  group.add(prevBtn.mesh);
+
+  const btn3s = makeBtn('3s', 0.35);
+  btn3s.mesh.position.set(-0.33, btnY, 0.02);
+  group.add(btn3s.mesh);
+
+  const btn5s = makeBtn('5s', 0.35);
+  btn5s.mesh.position.set(0.1, btnY, 0.02);
+  group.add(btn5s.mesh);
+
+  const nextBtn = makeBtn('Next \u25B6', 0.6);
+  nextBtn.mesh.position.set(0.82, btnY, 0.02);
+  group.add(nextBtn.mesh);
+
+  const counterCanvas = document.createElement('canvas');
+  counterCanvas.width = 256; counterCanvas.height = 64;
+  const counterTex = new CanvasTexture(counterCanvas);
+  const counterMesh = new Mesh(
+    new PlaneGeometry(0.5, btnH),
+    new MeshBasicMaterial({ map: counterTex, transparent: true }),
+  );
+  counterMesh.position.set(1.55, btnY, 0.02);
+  group.add(counterMesh);
+
+  function updateCounter() {
+    const x = counterCanvas.getContext('2d');
+    x.clearRect(0, 0, 256, 64);
+    x.fillStyle = '#ccc';
+    x.font = '28px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(`${currentIdx + 1} / ${imagePaths.length}`, 128, 32);
+    counterTex.needsUpdate = true;
+  }
+  updateCounter();
+  setActive(btn3s, true);
+  setActive(btn5s, false);
+
+  function regBtn(btn, onClick) {
+    state.allFrameTargets.push({
+      mesh: btn.mesh,
+      borderMat: { emissiveIntensity: 0 },
+      target: null,
+      contentPos: null,
+      play: onClick,
+      stop: () => {},
+      isPlaying: () => false,
+      keepActiveFrame: true,
+    });
+  }
+
+  regBtn(prevBtn, () => advance(-1));
+  regBtn(nextBtn, () => advance(1));
+  regBtn(btn3s, () => {
+    currentInterval = 3000;
+    setActive(btn3s, true);
+    setActive(btn5s, false);
+    resetTimer();
+  });
+  regBtn(btn5s, () => {
+    currentInterval = 5000;
+    setActive(btn3s, false);
+    setActive(btn5s, true);
+    resetTimer();
+  });
+
+  group.position.copy(pos);
+  group.rotation.y = rotY;
+  state.scene.add(group);
+
+  const extraProps = keepActiveFrame ? { keepActiveFrame: true } : undefined;
+  registerFrame(hitArea, border, displayH, displayWidth, pos, rotY,
+    startSlideshow, stopSlideshow, () => playing, undefined, extraProps);
+
+  return group;
+}
+
