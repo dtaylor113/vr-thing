@@ -323,7 +323,7 @@ function registerFrame(mesh, border, contentH, contentW, pos, rotY, play, stop, 
   });
 }
 
-export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hideNameplate, standoff, keepActiveFrame } = {}) {
+export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hideNameplate, standoff, keepActiveFrame, onPlay, onStop } = {}) {
   const group = new Group();
   group.name = 'photo:' + src.split('/').pop();
 
@@ -366,13 +366,22 @@ export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hi
     play = () => {
       audio.currentTime = 0;
       audio.play().catch((e) => console.warn('Audio play failed:', audioSrc, e));
+      if (onPlay) onPlay();
     };
-    stop = () => { audio.pause(); audio.currentTime = 0; };
+    stop = () => {
+      audio.pause(); audio.currentTime = 0;
+      if (onStop) onStop();
+    };
     isPlaying = () => !audio.paused && !audio.ended;
 
     const speaker = makeSpeakerIcon();
     speaker.position.set(photoW / 2 + 0.22, 0, 0.13);
     group.add(speaker);
+  } else if (onPlay || onStop) {
+    let active = false;
+    play = () => { active = true; if (onPlay) onPlay(); };
+    stop = () => { active = false; if (onStop) onStop(); };
+    isPlaying = () => active;
   }
 
   const extraProps = keepActiveFrame ? { keepActiveFrame: true } : undefined;
@@ -381,7 +390,10 @@ export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hi
   return group;
 }
 
-export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, keepActiveFrame, thumbTime } = {}) {
+export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, keepActiveFrame, thumbSrc } = {}) {
+  const filename = src.split('/').pop().replace(/\.[^.]+$/, '');
+  if (!thumbSrc) thumbSrc = '/images/thumbnails/' + filename + '.jpg';
+
   const vid = document.createElement('video');
   vid.src = src;
   vid.crossOrigin = 'anonymous';
@@ -402,11 +414,13 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
     vid.preload = 'auto';
     vid.play().catch((e) => console.warn('Video play failed:', src, e));
     entry.playing = true;
+    if (entry._switchToVideo) entry._switchToVideo();
   };
   const stop = () => {
     vid.pause();
     vid.preload = 'metadata';
     entry.playing = false;
+    if (entry._switchToThumb) entry._switchToThumb();
   };
   const isPlaying = () => !vid.paused && !vid.ended;
 
@@ -441,7 +455,11 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
 
   vid.addEventListener('error', () => showErrorPlaceholder());
 
-  let thumbnailDone = false;
+  let screenMat = null;
+
+  const thumbTex = new TextureLoader().load(thumbSrc);
+  thumbTex.colorSpace = SRGBColorSpace;
+
   const ready = new Promise((resolve) => {
     vid.addEventListener('loadedmetadata', () => {
       metadataLoaded = true;
@@ -470,10 +488,8 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
       const border = createBorderFrame(displayWidth, h, bw);
       group.add(border);
 
-      const screen = new Mesh(
-        new PlaneGeometry(displayWidth, h),
-        new MeshBasicMaterial({ map: tex }),
-      );
+      screenMat = new MeshBasicMaterial({ map: thumbTex });
+      const screen = new Mesh(new PlaneGeometry(displayWidth, h), screenMat);
       screen.position.z = 0.015;
       group.add(screen);
 
@@ -491,33 +507,18 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
       const frameExtra = keepActiveFrame ? { keepActiveFrame: true } : undefined;
       registerFrame(hitArea, border, h, displayWidth, pos, rotY, play, stop, isPlaying, undefined, frameExtra);
 
-      vid.currentTime = thumbTime != null ? thumbTime : Math.min(5.0, vid.duration * 0.05);
+      resolve();
+      if (onProgressCallback) onProgressCallback();
     });
-
-    function tryGrab() {
-      if (thumbnailDone || !entry.ctx) return;
-      if (vid.readyState >= vid.HAVE_CURRENT_DATA) {
-        entry.ctx.drawImage(vid, 0, 0, entry.canvas.width, entry.canvas.height);
-        entry.tex.needsUpdate = true;
-        thumbnailDone = true;
-        resolve();
-        if (onProgressCallback) onProgressCallback();
-      }
-    }
-
-    vid.addEventListener('seeked', () => {
-      tryGrab();
-      if (!thumbnailDone) setTimeout(tryGrab, 200);
-      if (!thumbnailDone) setTimeout(tryGrab, 500);
-    });
-    vid.addEventListener('canplay', tryGrab);
 
     setTimeout(() => {
-      tryGrab();
-      if (!thumbnailDone) { resolve(); if (onProgressCallback) onProgressCallback(); }
+      if (!metadataLoaded) { resolve(); if (onProgressCallback) onProgressCallback(); }
     }, 10000);
   });
   videoLoadPromises.push(ready);
+
+  entry._switchToVideo = () => { if (screenMat) screenMat.map = entry.tex; };
+  entry._switchToThumb = () => { if (screenMat) screenMat.map = thumbTex; };
 
   return entry;
 }

@@ -45,7 +45,7 @@ export function buildLaurasRoom() {
 
   // --- Tribute content on back wall (hidden initially) ---
   createVideoScreen('/video/FlashMob.mp4', 1.8,
-    new Vector3(LAURA_X - 3.5, 2.8, bz), 0, { keepActiveFrame: true, thumbTime: 30 });
+    new Vector3(LAURA_X - 3.5, 2.8, bz), 0, { keepActiveFrame: true });
 
   // Laura cutout (transparent PNG, no frame)
   const lauraTex = new TextureLoader().load('/images/Laura/tribute/LauraTaDa.png');
@@ -167,6 +167,44 @@ export function buildLaurasRoom() {
     contentNames: cakeContentNames,
     hideNames: defaultWallNames,
   });
+
+  // --- George Bailey Award on west wall ---
+  const wx = LAURA_X - ROOM_W / 2 + 0.04;
+  const wRotY = Math.PI / 2;
+
+  const baileyArticlePlaque = createMuseumPlaque([
+    'Laura Taylor was honored with the 2018 George Bailey Award at a ceremony held at the Strand Theatre in Clinton, Massachusetts. The annual award, presented by Discover Clinton, recognizes those who make Clinton a better place \u2014 inspired by the film "It\u2019s a Wonderful Life."',
+    'Laura was nominated by community members for her extensive volunteer work: Clinton Youth Soccer, Girl Scout leader, WHEAT volunteer, PTA board member, and driving force behind Olde Home Day. As volunteer coordinator for Clinton Middle School, she organized the Veterans in the Classroom program, recruiting veterans to speak in every classroom before Veterans Day.',
+    'She balances this alongside her role as coordinator of the Clinton Early Childhood Resource Center and as wife and mother of three. \u201CSuperwoman,\u201D one audience member called out during the ceremony.',
+    'Rep. Harold Naughton praised Laura for her leadership at community 5K races. \u201CWe are better for the presence of both of you in the community,\u201D he said. Laura and co-winner Chris Bakun received signed photos of Karolyn Grimes, the actress who played Zuzu Bailey in "It\u2019s a Wonderful Life."',
+  ], 2.8, new Vector3(wx, 2.79, -1.13), wRotY, 'bailey_article', {
+    canvasW: 1000, canvasH: 800, keepActiveFrame: true,
+    masthead: { left: 'clintonitem.com', right: 'THE ITEM' },
+    byline: 'Jan Gottesman, TELEGRAM & GAZETTE  \u2014  November 28, 2018',
+  });
+  baileyArticlePlaque.visible = false;
+
+  const baileyFlowers = createFramedPhoto('/images/Laura/bailey/award-flowers.jpg', 1.2, 1.6,
+    new Vector3(wx, 0.95, -1.12), wRotY, { keepActiveFrame: true, hideNameplate: true });
+  baileyFlowers.visible = false;
+
+  const baileyContentNames = ['plaque:bailey_article', 'photo:award-flowers.jpg'];
+
+  createFramedPhoto('/images/Laura/bailey/bailey-sign.png', 2.0, 1.5,
+    new Vector3(wx, 2.91, -3.62), wRotY, {
+      standoff: 3.5,
+      hideNameplate: true,
+      onPlay: () => {
+        baileyContentNames.forEach((n) => {
+          state.scene.traverse((c) => { if (c.name === n) c.visible = true; });
+        });
+      },
+      onStop: () => {
+        baileyContentNames.forEach((n) => {
+          state.scene.traverse((c) => { if (c.name === n) c.visible = false; });
+        });
+      },
+    });
 
   createExitButton(new Vector3(LAURA_X + 3.5, 2.8, ROOM_D / 2 - 0.15), Math.PI);
 
