@@ -52,7 +52,10 @@ export function buildMainRoom() {
     new Vector3(0.60, 1.30, kz), 0);
 
   createVideoScreen('/video/Reese_Flying_A_Kite.MP4', 1.45,
-    new Vector3(3.20, 1.20, kz), 0);
+    new Vector3(2.85, 1.01, kz), 0);
+
+  createVideoScreen('/video/ReeseSellingMoreCookies.mp4', 0.8,
+    new Vector3(2.17, 2.82, kz), 0);
 
   // Left wall "Kids" (x = -5, rotY = PI/2)
   const lx = -ROOM_W / 2 + 0.04;
@@ -91,7 +94,7 @@ export function buildMainRoom() {
     const pedestal = gltf.scene;
     pedestal.name = 'pedestal';
     pedestal.scale.setScalar(1.24);
-    pedestal.position.set(3.95, 0.57, 0.65);
+    pedestal.position.set(3.95, 0.57, 4.56);
     pedestal.rotation.y = -2.35;
     state.scene.add(pedestal);
   });
@@ -100,8 +103,8 @@ export function buildMainRoom() {
     const frame = gltf.scene;
     frame.name = 'picture_frame';
     frame.scale.setScalar(0.8);
-    frame.position.set(4.22, 1.19, 0.36);
-    frame.rotation.y = 1.451;
+    frame.position.set(4.31, 1.21, 4.32);
+    frame.rotation.y = 0.654;
     state.scene.add(frame);
   });
 
@@ -121,6 +124,18 @@ export function buildMainRoom() {
   // Wedding invitation on Our Family wall
   createFramedPhoto('/images/invitation.png', 1.2, 1.2,
     new Vector3(4.96, 2.40, -1.60), -Math.PI / 2);
+
+  // Family as Simpsons on Our Family wall
+  createFramedPhoto('/images/familyAsSimpsons.jpg', 1.4, 1.0,
+    new Vector3(4.96, 2.40, 1.60), -Math.PI / 2);
+
+  // Family fishing on Our Family wall
+  createFramedPhoto('/images/family/fishing.jpg', 1.2, 1.0,
+    new Vector3(4.96, 0.93, -1.57), -Math.PI / 2);
+
+  // Dave & Laura Scout Leaders on Our Family wall
+  createFramedPhoto('/images/DaveLauraScoutLeaders.jpg', 1.2, 1.0,
+    new Vector3(4.96, 1.00, 1.60), -Math.PI / 2);
 
   // South wall (front, z = +5)
   const sz = ROOM_D / 2 - 0.04;
