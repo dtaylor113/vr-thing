@@ -325,18 +325,23 @@ function registerFrame(mesh, border, contentH, contentW, pos, rotY, play, stop, 
   });
 }
 
-export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hideNameplate, standoff, keepActiveFrame, onPlay, onStop } = {}) {
+export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hideNameplate, standoff, keepActiveFrame, onPlay, onStop, transparent, noBorder } = {}) {
   const group = new Group();
   group.name = 'photo:' + src.split('/').pop();
 
-  const border = createBorderFrame(photoW, photoH, 0.07);
-  group.add(border);
+  let border = { userData: {} };
+  if (!noBorder) {
+    border = createBorderFrame(photoW, photoH, 0.07);
+    group.add(border);
+  }
 
   const tex = new TextureLoader().load(src);
   tex.colorSpace = SRGBColorSpace;
+  const matOpts = { map: tex };
+  if (transparent) matOpts.transparent = true;
   const photo = new Mesh(
     new PlaneGeometry(photoW, photoH),
-    new MeshBasicMaterial({ map: tex }),
+    new MeshBasicMaterial(matOpts),
   );
   photo.position.z = 0.015;
   group.add(photo);

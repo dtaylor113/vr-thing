@@ -17,6 +17,9 @@ let currentMode = 'translate';
 const MAX_UNDO = 20;
 const undoStack = [];
 
+const sessionOriginals = new Map();
+const sessionModified = new Set();
+
 const raycaster = new Raycaster();
 const mouse = new Vector2();
 
@@ -85,6 +88,14 @@ function saveSnapshot(obj) {
     scl: obj.scale.clone(),
   });
   if (undoStack.length > MAX_UNDO) undoStack.shift();
+  if (!sessionOriginals.has(obj)) {
+    sessionOriginals.set(obj, {
+      pos: obj.position.clone(),
+      rot: obj.rotation.clone(),
+      scl: obj.scale.clone(),
+    });
+  }
+  sessionModified.add(obj);
 }
 
 function undo() {
@@ -165,6 +176,80 @@ function logSelected() {
   console.log(
     `[${label}] pos: (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})  rot: (${r.x.toFixed(4)}, ${r.y.toFixed(4)}, ${r.z.toFixed(4)})  ${scaleStr}`,
   );
+}
+
+function buildOverridesJSON() {
+  const overrides = {};
+  for (const obj of sessionModified) {
+    const label = getObjectLabel(obj);
+    const p = obj.position;
+    const r = obj.rotation;
+    const s = obj.scale;
+    const uniform = (s.x === s.y && s.y === s.z);
+    overrides[label] = {
+      pos: [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)],
+      rot: [+r.x.toFixed(4), +r.y.toFixed(4), +r.z.toFixed(4)],
+      scale: uniform ? +s.x.toFixed(4) : [+s.x.toFixed(4), +s.y.toFixed(4), +s.z.toFixed(4)],
+    };
+  }
+  return overrides;
+}
+
+async function saveEdits() {
+  if (sessionModified.size === 0) {
+    alert('No objects were modified.');
+    return;
+  }
+  const overrides = buildOverridesJSON();
+  const json = JSON.stringify(overrides, null, 2);
+  try {
+    const resp = await fetch('/api/save-edits', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: json,
+    });
+    if (resp.ok) {
+      const count = Object.keys(overrides).length;
+      console.log(`Saved ${count} edit(s) to edit-overrides.json`);
+      updateBannerStatus(`Saved ${count} edit(s)`);
+      sessionOriginals.clear();
+      sessionModified.clear();
+      undoStack.length = 0;
+      const countEl = bannerEl?.querySelector('.edit-count');
+      if (countEl) countEl.textContent = '';
+    } else {
+      console.error('Save failed:', resp.statusText);
+      updateBannerStatus('Save failed: ' + resp.statusText);
+    }
+  } catch (e) {
+    console.error('Save error:', e);
+    updateBannerStatus('Save error!');
+  }
+}
+
+function cancelEdits() {
+  for (const [obj, orig] of sessionOriginals) {
+    obj.position.copy(orig.pos);
+    obj.rotation.copy(orig.rot);
+    obj.scale.copy(orig.scl);
+  }
+  sessionOriginals.clear();
+  sessionModified.clear();
+  undoStack.length = 0;
+  if (helper) helper.update();
+  updateHUD();
+  const countEl = bannerEl?.querySelector('.edit-count');
+  if (countEl) countEl.textContent = '';
+  updateBannerStatus('Changes reverted');
+}
+
+function updateBannerStatus(msg) {
+  if (!bannerEl) return;
+  const statusEl = bannerEl.querySelector('.edit-status');
+  if (statusEl) {
+    statusEl.textContent = msg;
+    setTimeout(() => { statusEl.textContent = ''; }, 3000);
+  }
 }
 
 function updateMouse(event) {
@@ -296,9 +381,16 @@ export function setupEditMode() {
 
   bannerEl = document.createElement('div');
   bannerEl.id = 'edit-banner';
-  bannerEl.textContent = 'EDIT MODE';
   bannerEl.style.display = 'none';
+  bannerEl.innerHTML =
+    '<span>EDIT MODE</span>' +
+    '<button id="edit-save-btn" style="margin-left:16px;padding:4px 14px;background:#2a2;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold">Save</button>' +
+    '<button id="edit-cancel-btn" style="margin-left:8px;padding:4px 14px;background:#c33;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold">Cancel</button>' +
+    '<span class="edit-status" style="margin-left:12px;color:#ff0;font-size:13px"></span>' +
+    '<span class="edit-count" style="margin-left:12px;color:#aaa;font-size:12px"></span>';
   document.body.appendChild(bannerEl);
+  bannerEl.querySelector('#edit-save-btn').addEventListener('click', saveEdits);
+  bannerEl.querySelector('#edit-cancel-btn').addEventListener('click', cancelEdits);
 
   navEl = document.getElementById('controls-nav');
   editEl = document.getElementById('controls-edit');
@@ -320,6 +412,8 @@ export function setupEditMode() {
   gizmo.addEventListener('change', () => {
     if (helper) helper.update();
     updateHUD();
+    const countEl = bannerEl?.querySelector('.edit-count');
+    if (countEl) countEl.textContent = sessionModified.size > 0 ? `(${sessionModified.size} modified)` : '';
   });
 
   window.addEventListener('keydown', onKeyDown);

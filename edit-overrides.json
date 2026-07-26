@@ -1,0 +1,54 @@
+{
+  "plaque:shillelagh_article": {
+    "pos": [
+      -20.9113,
+      2.2,
+      4.96
+    ],
+    "rot": [
+      0,
+      3.1416,
+      0
+    ],
+    "scale": 1
+  },
+  "awards_title:shillelagh": {
+    "pos": [
+      -20.9405,
+      3.6,
+      4.96
+    ],
+    "rot": [
+      0,
+      3.1416,
+      0
+    ],
+    "scale": 1
+  },
+  "photo:Leprechaun-Society-Logo.png": {
+    "pos": [
+      -18.5273,
+      2.2,
+      4.96
+    ],
+    "rot": [
+      0,
+      3.1416,
+      0
+    ],
+    "scale": 1
+  },
+  "photo:laura-leprechaun-society-award.png": {
+    "pos": [
+      -23.3419,
+      2.2,
+      4.96
+    ],
+    "rot": [
+      0,
+      3.1416,
+      0
+    ],
+    "scale": 1
+  }
+}
