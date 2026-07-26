@@ -36,9 +36,9 @@ export function buildLaurasRoom() {
   childhoodTitle.position.set(LAURA_X, 3.5, bz);
   state.scene.add(childhoodTitle);
 
-  createFramedPhoto('/images/Laura/childhood/LauraSalior.jpg', 1.2, 1.0,
+  createFramedPhoto('/images/Laura/childhood/LauraSalior.jpg', 1.0, 1.49,
     new Vector3(LAURA_X - 1.5, 2.0, bz), 0);
-  createFramedPhoto('/images/Laura/childhood/LauraOnThePhone.jpg', 1.2, 1.0,
+  createFramedPhoto('/images/Laura/childhood/LauraOnThePhone.jpg', 1.0, 1.61,
     new Vector3(LAURA_X + 1.5, 2.0, bz), 0);
 
   const defaultWallNames = ['laura_childhood_title', 'photo:LauraSalior.jpg', 'photo:LauraOnThePhone.jpg'];
@@ -205,6 +205,32 @@ export function buildLaurasRoom() {
         });
       },
     });
+
+  // --- West wall photos (beyond Bailey section) ---
+  createFramedPhoto('/images/Laura/LauraHalloween.jpg', 0.9, 1.2,
+    new Vector3(wx, 2.5, 1.0), wRotY);
+  createFramedPhoto('/images/Laura/LauraHalloweenMummy.jpg', 0.8, 1.42,
+    new Vector3(wx, 2.5, 2.8), wRotY);
+  createFramedPhoto('/images/Laura/LauraClown.jpg', 0.9, 1.2,
+    new Vector3(wx, 2.5, 4.2), wRotY);
+
+  // --- South wall photos ---
+  const sz = ROOM_D / 2 - 0.04;
+  createFramedPhoto('/images/Laura/LauraRace.jpg', 0.9, 1.2,
+    new Vector3(LAURA_X - 3.5, 2.5, sz), Math.PI);
+  createFramedPhoto('/images/Laura/LauraRace2.jpg', 0.9, 1.2,
+    new Vector3(LAURA_X - 1.5, 2.5, sz), Math.PI);
+  createFramedPhoto('/images/Laura/boysMomNapTime.jpg', 1.2, 0.9,
+    new Vector3(LAURA_X + 0.5, 2.5, sz), Math.PI);
+
+  // --- East wall photos ---
+  const ex = LAURA_X + ROOM_W / 2 - 0.04;
+  createFramedPhoto('/images/Laura/LauraSoccer.jpg', 0.9, 1.2,
+    new Vector3(ex, 2.5, -2.5), -Math.PI / 2);
+  createFramedPhoto('/images/Laura/LauraStatue.jpg', 0.9, 1.2,
+    new Vector3(ex, 2.5, 0.0), -Math.PI / 2);
+  createFramedPhoto('/images/Laura/LauraGypsy.jpg', 0.9, 1.2,
+    new Vector3(ex, 2.5, 2.5), -Math.PI / 2);
 
   createExitButton(new Vector3(LAURA_X + 3.5, 2.8, ROOM_D / 2 - 0.15), Math.PI);
 

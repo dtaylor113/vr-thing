@@ -324,7 +324,13 @@ export function updateHoverEffects(now) {
   // Gaze reticle: position at nearest surface hit
   if (gazeReticle) {
     const gazeHits = raycaster.intersectObjects(state.scene.children, true)
-      .filter((h) => h.object !== gazeReticle && !gazeReticle.getObjectByProperty('uuid', h.object.uuid));
+      .filter((h) => {
+        const obj = h.object;
+        if (obj.parent === gazeReticle || obj === gazeReticle) return false;
+        if (obj.material && obj.material.visible === false) return false;
+        if (!isWorldVisible(obj)) return false;
+        return true;
+      });
     if (gazeHits.length > 0) {
       gazeReticle.position.copy(gazeHits[0].point);
       const normal = gazeHits[0].face?.normal || tempDir.clone().negate();

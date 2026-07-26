@@ -116,7 +116,7 @@ export function buildMainRoom() {
     new MeshBasicMaterial({ map: usTex, transparent: true }),
   );
   usPhoto.name = 'us_photo';
-  usPhoto.position.set(4.96, 2.35, 0.05);
+  usPhoto.position.set(4.96, 2.42, 0.05);
   usPhoto.scale.set(1.3257, 1.1979, 1.0);
   usPhoto.rotation.y = -Math.PI / 2;
   state.scene.add(usPhoto);
@@ -136,6 +136,18 @@ export function buildMainRoom() {
   // Dave & Laura Scout Leaders on Our Family wall
   createFramedPhoto('/images/DaveLauraScoutLeaders.jpg', 1.2, 1.0,
     new Vector3(4.96, 1.00, 1.60), -Math.PI / 2);
+
+  // All of us on Our Family wall
+  createFramedPhoto('/images/family/allOfUs.jpg', 1.2, 0.8,
+    new Vector3(4.96, 3.20, 3.22), -Math.PI / 2);
+
+  // Us at the beach on Our Family wall
+  createFramedPhoto('/images/family/us-beach.jpg', 1.2, 0.9,
+    new Vector3(4.96, 0.80, -0.01), -Math.PI / 2);
+
+  // Us with alligator on Our Family wall
+  createFramedPhoto('/images/family/us-alligator.jpg', 0.9, 1.2,
+    new Vector3(4.95, 2.90, -4.15), -Math.PI / 2);
 
   // South wall (front, z = +5)
   const sz = ROOM_D / 2 - 0.04;

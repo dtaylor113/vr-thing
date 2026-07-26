@@ -12,6 +12,8 @@ import {
   CircleGeometry,
   ShaderMaterial,
   SpotLight,
+  Shape,
+  ShapeGeometry,
 } from 'three';
 import { state } from './state.js';
 
@@ -504,6 +506,21 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
       nameplate.position.set(0, -(h / 2) - 0.2, 0.05);
       group.add(nameplate);
 
+      // Semi-transparent play triangle overlay
+      const triSize = Math.min(displayWidth, h) * 0.3;
+      const triShape = new Shape();
+      triShape.moveTo(-triSize * 0.4, -triSize * 0.5);
+      triShape.lineTo(-triSize * 0.4, triSize * 0.5);
+      triShape.lineTo(triSize * 0.6, 0);
+      triShape.closePath();
+      playOverlay = new Mesh(new ShapeGeometry(triShape), new MeshBasicMaterial({
+        color: 0xffffff, transparent: true, opacity: 0.45,
+      }));
+      playOverlay.position.z = 0.025;
+      playOverlay.renderOrder = 1;
+      playOverlay.raycast = () => {};
+      group.add(playOverlay);
+
       const frameExtra = keepActiveFrame ? { keepActiveFrame: true } : undefined;
       registerFrame(hitArea, border, h, displayWidth, pos, rotY, play, stop, isPlaying, undefined, frameExtra);
 
@@ -517,8 +534,15 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
   });
   videoLoadPromises.push(ready);
 
-  entry._switchToVideo = () => { if (screenMat) screenMat.map = entry.tex; };
-  entry._switchToThumb = () => { if (screenMat) screenMat.map = thumbTex; };
+  let playOverlay = null;
+  entry._switchToVideo = () => {
+    if (screenMat) screenMat.map = entry.tex;
+    if (playOverlay) playOverlay.visible = false;
+  };
+  entry._switchToThumb = () => {
+    if (screenMat) screenMat.map = thumbTex;
+    if (playOverlay) playOverlay.visible = true;
+  };
 
   return entry;
 }
