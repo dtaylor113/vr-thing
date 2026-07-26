@@ -230,6 +230,9 @@ export function buildLaurasRoom() {
     'photo:LauraHalloween.jpg', 'photo:LauraHalloweenMummy.jpg', 'photo:LauraClown.jpg',
     'photo:LauraRace.jpg', 'photo:LauraRace2.jpg', 'photo:boysMomNapTime.jpg',
     'photo:LauraSoccer.jpg', 'photo:LauraStatue.jpg', 'photo:LauraGypsy.jpg',
+    'plaque:ohd_article', 'photo:oldehomedaylogo.png',
+    'video:reeseSpin.mp4', 'video:reese.mp4', 'video:reese2.mp4',
+    'video:reese3.mp4', 'video:reeseDive.mp4', 'video:reeseSpencerAnnika.mp4',
   ];
 
   const awardsToggle = createDynamicWall({
@@ -309,13 +312,41 @@ export function buildLaurasRoom() {
   createFramedPhoto('/images/Laura/boysMomNapTime.jpg', 1.2, 0.9,
     new Vector3(LAURA_X + 0.5, 2.5, sz), Math.PI);
 
-  // --- East wall photos (visible by default, hidden when awards active) ---
+  // --- Default "Olde Home Day" content on east wall (visible by default) ---
+  createMuseumPlaque([
+    'Laura Taylor served on the Clinton Olde Home Day Committee for over 15 years before retiring in 2021. The beloved annual town fair, held each September in Central Park, debuted in 2000 as part of Clinton\u2019s 150th anniversary celebration.',
+    'Laura helped organize everything from the Juried Art Show to vendor logistics and event planning. \u201CThis is my final year on the committee and I have enjoyed every minute of it,\u201D she said in her final year. \u201CI always love to see how people express themselves with different mediums.\u201D',
+    'The Clinton Board of Selectmen thanked Laura and fellow retiree Mary Backiel \u201Cfor all they do for the town.\u201D The all-volunteer, non-profit committee works directly for the Board of Selectmen and has organized one of the best town fairs in central Massachusetts for over two decades.',
+  ], 2.8, new Vector3(ex, 1.737, 0), eRotY, 'ohd_article', {
+    canvasW: 1000, canvasH: 800,
+    masthead: { left: 'telegram.com', right: 'THE ITEM' },
+    byline: 'Jan Gottesman, THE ITEM  \u2014  Sept. 3, 2021',
+  });
+
+  createFramedPhoto('/images/Laura/oldhomeday/oldehomedaylogo.png', 2.0, 0.84,
+    new Vector3(ex, 3.4004, -0.008), eRotY, { keepActiveFrame: true, hideNameplate: true, transparent: true, noBorder: true });
+
+  // OHD videos
+  createVideoScreen('/video/Laura/oldehomeday/reeseSpin.mp4', 0.85,
+    new Vector3(ex, 3.0446, 4.1455), eRotY, { keepActiveFrame: true });
+  createVideoScreen('/video/Laura/oldehomeday/reese.mp4', 1.0,
+    new Vector3(ex, 2.9466, -2.017), eRotY, { keepActiveFrame: true });
+  createVideoScreen('/video/Laura/oldehomeday/reese2.mp4', 0.97,
+    new Vector3(ex, 1.0288, -3.0), eRotY, { keepActiveFrame: true });
+  createVideoScreen('/video/Laura/oldehomeday/reese3.mp4', 1.0,
+    new Vector3(ex, 2.964, -4.0236), eRotY, { keepActiveFrame: true });
+  createVideoScreen('/video/Laura/oldehomeday/reeseDive.mp4', 0.84,
+    new Vector3(ex, 3.0822, 2.1686), eRotY, { keepActiveFrame: true });
+  createVideoScreen('/video/Laura/oldehomeday/reeseSpencerAnnika.mp4', 0.87,
+    new Vector3(ex, 1.1874, 3.0924), eRotY, { keepActiveFrame: true });
+
+  // --- Photos moved from east wall to west wall (visible by default, hidden when awards active) ---
   createFramedPhoto('/images/Laura/LauraSoccer.jpg', 0.9, 1.2,
-    new Vector3(ex, 2.5, -2.5), eRotY);
+    new Vector3(wx, 1.0, 1.0), wRotY);
   createFramedPhoto('/images/Laura/LauraStatue.jpg', 0.9, 1.2,
-    new Vector3(ex, 2.5, 0.0), eRotY);
+    new Vector3(wx, 1.0, 2.8), wRotY);
   createFramedPhoto('/images/Laura/LauraGypsy.jpg', 0.9, 1.2,
-    new Vector3(ex, 2.5, 2.5), eRotY);
+    new Vector3(wx, 1.0, 4.2), wRotY);
 
   createExitButton(new Vector3(LAURA_X + 3.5, 2.8, ROOM_D / 2 - 0.15), Math.PI);
 

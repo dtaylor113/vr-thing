@@ -1,54 +1,84 @@
 {
-  "plaque:shillelagh_article": {
+  "video:reeseSpin.mp4": {
     "pos": [
-      -20.9113,
-      2.2,
-      4.96
+      -15.04,
+      3.0446,
+      4.1455
     ],
     "rot": [
       0,
-      3.1416,
+      -1.5708,
+      0
+    ],
+    "scale": 0.8488
+  },
+  "video:reese3.mp4": {
+    "pos": [
+      -15.04,
+      2.964,
+      -4.0236
+    ],
+    "rot": [
+      0,
+      -1.5708,
       0
     ],
     "scale": 1
   },
-  "awards_title:shillelagh": {
+  "video:reese.mp4": {
     "pos": [
-      -20.9405,
-      3.6,
-      4.96
+      -15.04,
+      2.9466,
+      -2.017
     ],
     "rot": [
       0,
-      3.1416,
+      -1.5708,
       0
     ],
-    "scale": 1
+    "scale": [
+      1,
+      1,
+      1.1056
+    ]
   },
-  "photo:Leprechaun-Society-Logo.png": {
+  "video:reese2.mp4": {
     "pos": [
-      -18.5273,
-      2.2,
-      4.96
+      -15.04,
+      1.0288,
+      -3
     ],
     "rot": [
       0,
-      3.1416,
+      -1.5708,
       0
     ],
-    "scale": 1
+    "scale": 0.9727
   },
-  "photo:laura-leprechaun-society-award.png": {
+  "video:reeseDive.mp4": {
     "pos": [
-      -23.3419,
-      2.2,
-      4.96
+      -15.04,
+      3.0822,
+      2.1686
     ],
     "rot": [
       0,
-      3.1416,
+      -1.5708,
       0
     ],
-    "scale": 1
+    "scale": 0.8365
+  },
+  "video:reeseSpencerAnnika.mp4": {
+    "pos": [
+      -15.1307,
+      1.1874,
+      3.0924
+    ],
+    "rot": [
+      0,
+      -1.5708,
+      0
+    ],
+    "scale": 0.8709
   }
 }
