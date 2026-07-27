@@ -114,8 +114,17 @@ allVideosReady().then(() => {
     new MutationObserver(checkVrSupport).observe(vrBtn, { childList: true, characterData: true, subtree: true });
     info.textContent = 'Ready \u2013 click "Enter VR" on your headset!';
   }
-  overlay.classList.add('fade-out');
-  setTimeout(() => overlay.remove(), 700);
+
+  loadingStatus.textContent = 'Loading other assets\u2026';
+  loadingBar.style.width = '100%';
+  overlay.classList.add('assets-phase');
+
+  renderer.compile(scene, camera);
+
+  setTimeout(() => {
+    overlay.classList.add('fade-out');
+    setTimeout(() => overlay.remove(), 700);
+  }, 4000);
 
   // Raise dolly when entering VR so user starts at a comfortable height
   renderer.xr.addEventListener('sessionstart', () => {
