@@ -8,10 +8,10 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { state } from './state.js';
+import { state, setCurrentRoomId } from './state.js';
 import { setupLocomotion, handleControllerLocomotion, handleDesktopLocomotion, clampToRoom, createVRLegend } from './locomotion.js';
 import { setupInteraction, updateHoverEffects } from './interaction.js';
-import { allVideosReady, onVideoLoadProgress } from './content.js';
+import { allVideosReady, onVideoLoadProgress, clearVideoLoadProgress } from './content.js';
 import { buildMainRoom } from './rooms/mainRoom.js';
 import { buildDadsHistoryRoom } from './rooms/dadsHistory.js';
 import { buildLaurasRoom } from './rooms/laurasRoom.js';
@@ -40,10 +40,19 @@ state.dolly = dolly;
 state.camera = camera;
 state.renderer = renderer;
 
-// ── Build rooms ──
+// ── Register rooms ──
+state.rooms = {
+  'main-room': { build: buildMainRoom, loaded: false, label: 'Main Room' },
+  'daves-room': { build: buildDadsHistoryRoom, loaded: false, label: "Dave's Room" },
+  'lauras-room': { build: buildLaurasRoom, loaded: false, label: "Laura's Room" },
+};
+
+// ── Build only the main room at startup ──
+setCurrentRoomId('main-room');
 buildMainRoom();
-buildDadsHistoryRoom();
-buildLaurasRoom();
+setCurrentRoomId(null);
+state.rooms['main-room'].loaded = true;
+state.activeRoom = 'main-room';
 
 // ── Input ──
 const { controller0, controller1 } = setupLocomotion();
@@ -101,6 +110,7 @@ if (isMobile) {
 }
 
 allVideosReady().then(() => {
+  clearVideoLoadProgress();
   renderer.xr.enabled = true;
   if (!isMobile) {
     const vrBtn = VRButton.createButton(renderer, { optionalFeatures: ['hand-tracking'] });
@@ -123,7 +133,7 @@ allVideosReady().then(() => {
 
   setTimeout(() => {
     overlay.classList.add('fade-out');
-    setTimeout(() => overlay.remove(), 700);
+    setTimeout(() => { overlay.style.display = 'none'; }, 700);
   }, 4000);
 
   // Raise dolly when entering VR so user starts at a comfortable height

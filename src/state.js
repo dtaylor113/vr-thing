@@ -1,3 +1,6 @@
+export let currentRoomId = null;
+export function setCurrentRoomId(id) { currentRoomId = id; }
+
 export const state = {
   scene: null,
   dolly: null,
@@ -14,4 +17,7 @@ export const state = {
 
   roomBounds: [],
   currentRoomIdx: 0,
+
+  rooms: {},
+  activeRoom: null,
 };

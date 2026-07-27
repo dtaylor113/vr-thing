@@ -15,12 +15,26 @@ import {
   Shape,
   ShapeGeometry,
 } from 'three';
-import { state } from './state.js';
+import { state, currentRoomId, setCurrentRoomId } from './state.js';
 
-const videoLoadPromises = [];
+function tagRoom(obj) {
+  if (currentRoomId) obj.userData.roomId = currentRoomId;
+}
+
+function withRoomId(savedId, fn) {
+  const prev = currentRoomId;
+  setCurrentRoomId(savedId);
+  fn();
+  setCurrentRoomId(prev);
+}
+
+let videoLoadPromises = [];
 let onProgressCallback = null;
 
 export function onVideoLoadProgress(cb) { onProgressCallback = cb; }
+export function clearVideoLoadProgress() { onProgressCallback = null; }
+
+export function resetVideoLoadPromises() { videoLoadPromises = []; }
 
 export function allVideosReady() {
   return Promise.all(videoLoadPromises);
@@ -268,11 +282,13 @@ export function createMuseumPlaque(paragraphs, displayW, pos, rotY, label, { can
   mesh.name = 'plaque:' + (label || 'museum');
   mesh.position.copy(pos);
   mesh.rotation.y = rotY;
+  tagRoom(mesh);
   state.scene.add(mesh);
 
   const hoverSpot = new SpotLight(0xeeeeff, 0, 0, Math.PI / 12, 0.7, 0);
   hoverSpot.position.set(pos.x, pos.y + 2.5, pos.z);
   hoverSpot.target = mesh;
+  tagRoom(hoverSpot);
   state.scene.add(hoverSpot);
   state.scene.add(hoverSpot.target);
 
@@ -299,6 +315,7 @@ export function createMuseumPlaque(paragraphs, displayW, pos, rotY, label, { can
     play: null,
     stop: null,
     isPlaying: () => false,
+    roomId: currentRoomId,
   };
   if (keepActiveFrame) frameEntry.keepActiveFrame = true;
   state.allFrameTargets.push(frameEntry);
@@ -321,6 +338,7 @@ function registerFrame(mesh, border, contentH, contentW, pos, rotY, play, stop, 
     play: play || null,
     stop: stop || null,
     isPlaying: isPlaying || (() => false),
+    roomId: currentRoomId,
     ...extraProps,
   });
 }
@@ -361,6 +379,7 @@ export function createFramedPhoto(src, photoW, photoH, pos, rotY, { audioSrc, hi
 
   group.position.copy(pos);
   group.rotation.y = rotY;
+  tagRoom(group);
   state.scene.add(group);
 
   let play = null;
@@ -411,9 +430,10 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
   group.name = 'video:' + src.split('/').pop();
   group.position.copy(pos);
   group.rotation.y = rotY;
+  tagRoom(group);
   state.scene.add(group);
 
-  const entry = { vid, playing: false, ctx: null, canvas: null, tex: null };
+  const entry = { vid, playing: false, ctx: null, canvas: null, tex: null, roomId: currentRoomId };
   state.allVideos.push(entry);
 
   const play = () => {
@@ -559,9 +579,12 @@ export function createStereoPair(leftSrc, rightSrc, displayWidth, pos, rotY, lab
   const rightTex = loader.load(rightSrc);
   rightTex.colorSpace = SRGBColorSpace;
 
+  const _savedRid = currentRoomId;
   const img = new Image();
   img.src = leftSrc;
   img.onload = () => {
+    if (_savedRid && state.activeRoom !== _savedRid) return;
+    withRoomId(_savedRid, () => {
     const aspect = img.height / img.width;
     const h = displayWidth * aspect;
     const geom = new PlaneGeometry(displayWidth, h);
@@ -572,7 +595,6 @@ export function createStereoPair(leftSrc, rightSrc, displayWidth, pos, rotY, lab
     const rightEye = new Mesh(geom, new MeshBasicMaterial({ map: rightTex }));
     rightEye.layers.set(2);
 
-    // Desktop fallback shows the left image
     const flatView = new Mesh(geom, new MeshBasicMaterial({ map: leftTex }));
     flatView.layers.set(0);
 
@@ -597,6 +619,7 @@ export function createStereoPair(leftSrc, rightSrc, displayWidth, pos, rotY, lab
     group.position.copy(pos);
     group.rotation.y = rotY;
     group.name = 'stereo_' + nameLabel;
+    tagRoom(group);
     state.scene.add(group);
 
     registerFrame(hitArea, border, h, displayWidth, pos, rotY);
@@ -611,6 +634,7 @@ export function createStereoPair(leftSrc, rightSrc, displayWidth, pos, rotY, lab
 
     if (!state._anaglyphUpdaters) state._anaglyphUpdaters = [];
     state._anaglyphUpdaters.push(updateVisibility);
+    }); // withRoomId
   };
 }
 
@@ -668,6 +692,7 @@ export function createDynamicWall({
   titleMesh.position.copy(titlePos);
   titleMesh.rotation.y = titleRotY;
   titleMesh.visible = false;
+  tagRoom(titleMesh);
   state.scene.add(titleMesh);
 
   let contentSpot = null;
@@ -675,6 +700,7 @@ export function createDynamicWall({
     contentSpot = new SpotLight(0xffeedd, 0, 6, Math.PI / 10, 0.6, 1);
     contentSpot.position.copy(contentSpotPos);
     contentSpot.target.position.copy(contentSpotTarget);
+    tagRoom(contentSpot);
     state.scene.add(contentSpot);
     state.scene.add(contentSpot.target);
   }
@@ -682,6 +708,7 @@ export function createDynamicWall({
   const hoverSpot = new SpotLight(0xeeeeff, 0, 0, Math.PI / 12, 0.7, 0);
   hoverSpot.position.copy(triggerSpotPos);
   hoverSpot.target.position.copy(triggerSpotTarget);
+  tagRoom(hoverSpot);
   state.scene.add(hoverSpot);
   state.scene.add(hoverSpot.target);
 
@@ -690,6 +717,7 @@ export function createDynamicWall({
     new MeshBasicMaterial({ visible: false }),
   );
   hitBox.position.copy(triggerHitPos);
+  tagRoom(hitBox);
   state.scene.add(hitBox);
 
   const glowProxy = { _ei: 0 };
@@ -731,6 +759,7 @@ export function createDynamicWall({
     play: () => { setVisible(true); },
     stop: () => { setVisible(false); },
     isPlaying: () => titleMesh.visible,
+    roomId: currentRoomId,
   };
   state.allFrameTargets.push(frame);
 
@@ -742,9 +771,12 @@ export function createAnaglyphStereo(src, displayWidth, pos, rotY) {
   const tex = loader.load(src);
   tex.colorSpace = SRGBColorSpace;
 
+  const _savedRid = currentRoomId;
   const img = new Image();
   img.src = src;
   img.onload = () => {
+    if (_savedRid && state.activeRoom !== _savedRid) return;
+    withRoomId(_savedRid, () => {
     const aspect = img.height / img.width;
     const h = displayWidth * aspect;
     const geom = new PlaneGeometry(displayWidth, h);
@@ -760,7 +792,6 @@ export function createAnaglyphStereo(src, displayWidth, pos, rotY) {
       fragmentShader: anaglyphRightFragShader,
     });
 
-    // Fallback flat material for desktop (shows original anaglyph)
     const flatMat = new MeshBasicMaterial({ map: tex });
 
     const leftEye = new Mesh(geom, leftMat);
@@ -792,6 +823,7 @@ export function createAnaglyphStereo(src, displayWidth, pos, rotY) {
     group.position.copy(pos);
     group.rotation.y = rotY;
     group.name = 'anaglyph_' + src.split('/').pop().replace(/\.\w+$/, '');
+    tagRoom(group);
     state.scene.add(group);
 
     registerFrame(hitArea, border, h, displayWidth, pos, rotY);
@@ -806,6 +838,7 @@ export function createAnaglyphStereo(src, displayWidth, pos, rotY) {
 
     if (!state._anaglyphUpdaters) state._anaglyphUpdaters = [];
     state._anaglyphUpdaters.push(updateVisibility);
+    }); // withRoomId
   };
 }
 
@@ -1013,6 +1046,7 @@ export function createSlideshow(imagePaths, displayWidth, pos, rotY, { interval 
 
   group.position.copy(pos);
   group.rotation.y = rotY;
+  tagRoom(group);
   state.scene.add(group);
 
   const extraProps = keepActiveFrame ? { keepActiveFrame: true } : undefined;

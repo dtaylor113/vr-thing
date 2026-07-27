@@ -33,9 +33,10 @@ vr-thing/
   package.json               Dependencies and scripts
   AGENTS.md                  This file -- project architecture reference
   src/
-    main.js        (~140 lines)  Orchestrator: renderer, scene, camera, dolly, render loop
-    state.js       (~15 lines)   Shared mutable state object
-    room.js        (~167 lines)  createRoom(), createDoor(), createExitButton(), room constants
+    main.js        (~180 lines)  Orchestrator: renderer, scene, camera, dolly, render loop
+    state.js       (~24 lines)   Shared mutable state object + currentRoomId
+    roomManager.js (~120 lines)  Lazy room loading: disposeRoom(), loadRoom(), transitionToRoom()
+    room.js        (~205 lines)  createRoom(), createDoor(), createExitButton(), room constants
     content.js     (~854 lines)  All content factories (photos, videos, plaques, slideshows, etc.)
     interaction.js (~335 lines)  Raycasting, click handlers, hover effects, gaze reticle
     locomotion.js  (~170 lines)  WASD/controller movement, hand models, room clamping
@@ -55,6 +56,7 @@ vr-thing/
       Laura/tribute/         Tribute Road Race content (medallion, article, cutout, T-shirts)
       Laura/cakes/           Birthday cake photos (14 images, used in slideshow)
       Laura/bailey/          George Bailey Award content
+      Laura/oldhomeday/      Olde Home Day photos (13 images), logo, sandwich board
     video/                   MP4/MOV videos (~32 files, H.264 Quest-compatible)
       Dave/                  Hackathon videos (2022, 2023, 2025)
       Laura/                 Laura tribute award video
@@ -73,9 +75,10 @@ vr-thing/
 
 ```
 main.js (entry point, no exports)
-  ├── state.js              (shared mutable state)
+  ├── state.js              (shared mutable state + currentRoomId)
+  ├── roomManager.js        (imports state, content, locomotion)
   ├── locomotion.js         (imports state, editMode)
-  ├── interaction.js        (imports state, locomotion, editMode)
+  ├── interaction.js        (imports state, locomotion, editMode, roomManager)
   ├── editMode.js           (imports state, TransformControls)
   ├── content.js            (imports state)
   ├── rooms/mainRoom.js     (imports state, room, content, dadsHistory, laurasRoom)
@@ -84,15 +87,15 @@ main.js (entry point, no exports)
       room.js               (imports state, content for makeTextTexture)
 ```
 
-### Three Rooms, Horizontal Offsets
+### Three Rooms, Lazy-Loaded
 
-All rooms exist in the same Three.js scene at different x offsets. Teleporting between rooms repositions `dolly.position`.
+Rooms are lazy-loaded: only one room exists in the scene at a time. Clicking a door triggers an async dispose-build cycle that frees GPU memory from the old room before building the new one. This dramatically improves Quest 2 VR performance.
 
-| Room | Offset | Constant | File |
-|------|--------|----------|------|
-| Main Room | x = 0 | -- | `rooms/mainRoom.js` |
-| Dave's Room | x = 20 | `HIST_X` | `rooms/dadsHistory.js` |
-| Laura's Room | x = -20 | `LAURA_X` | `rooms/laurasRoom.js` |
+| Room | Offset | Constant | File | Room ID |
+|------|--------|----------|------|---------|
+| Main Room | x = 0 | -- | `rooms/mainRoom.js` | `main-room` |
+| Dave's Room | x = 20 | `HIST_X` | `rooms/dadsHistory.js` | `daves-room` |
+| Laura's Room | x = -20 | `LAURA_X` | `rooms/laurasRoom.js` | `lauras-room` |
 
 ### state.js
 
@@ -101,11 +104,33 @@ Thin mutable object holding references that multiple modules need:
 - **Scene refs**: `scene`, `dolly`, `camera`, `renderer`, `controls`
 - **Registry arrays**: `allFloors[]`, `allVideos[]`, `doorTargets[]`, `allExitBtns[]`, `allFrameTargets[]`
 - **Tracking**: `activeFrame` (currently playing frame or null), `roomBounds[]` (registered by `createRoom`), `currentRoomIdx`
+- **Room management**: `rooms` (registry of room configs: `{ build, loaded, label }`), `activeRoom` (currently loaded room ID)
 - **Stereo/anaglyph**: `_anaglyphUpdaters[]`, `_stereoHit`, `_stereoRingMat`
 
-### main.js (~140 lines)
+Also exports `currentRoomId` (module-level variable) and `setCurrentRoomId()` -- used by factory functions to tag every scene object with `userData.roomId` during room construction.
 
-Entry point and orchestrator. Creates WebGLRenderer, Scene, PerspectiveCamera, dolly Group. Populates `state`, then calls `buildMainRoom()`, `buildDadsHistoryRoom()`, and `buildLaurasRoom()`. Sets up locomotion, interaction, and edit mode. Manages the video loading overlay with progress bar.
+### roomManager.js (NEW)
+
+Manages room lifecycle: loading, disposal, and transitions.
+
+**`disposeRoom(roomId)`** -- Walks `state.scene.children`, collects all objects tagged with `userData.roomId === roomId`, recursively disposes geometries/materials/textures, pauses and removes video/audio elements, filters room entries from all `state` registry arrays (`allFloors`, `allVideos`, `doorTargets`, `allExitBtns`, `allFrameTargets`, `roomBounds`). Marks the room as unloaded.
+
+**`loadRoom(roomId)`** -- Sets `currentRoomId` context, calls the room's `build()` function (which tags all created objects), updates `state.activeRoom`. Resets `currentRoomIdx` to 0 since only one room's bounds exist at a time.
+
+**`transitionToRoom(targetRoomId, targetPos)`** -- Async door transition:
+1. Shows the loading overlay ("Entering [Room Name]...")
+2. Waits 400ms for fade-in
+3. Disposes current room
+4. Resets video load promises, builds target room
+5. Waits for all new video metadata to load
+6. Calls `renderer.compile()` to force GPU shader/texture uploads
+7. Teleports the player to the door's target position
+8. Waits ~2.5s for GPU to settle
+9. Fades out the overlay
+
+### main.js (~180 lines)
+
+Entry point and orchestrator. Creates WebGLRenderer, Scene, PerspectiveCamera, dolly Group. Populates `state`, registers all three rooms in `state.rooms`, then builds only `main-room` at startup. Sets up locomotion, interaction, and edit mode. Manages the initial video loading overlay with progress bar.
 
 **Render loop**:
 1. Updates all playing video CanvasTextures (once per frame, before stereo render)
@@ -122,7 +147,7 @@ Exports constants `ROOM_W` (10), `ROOM_D` (10), `ROOM_H` (4).
 
 **`createRoom(origin, wallDefs, colors, textures)`** -- Builds floor, ceiling, walls, lighting, and wall title labels at any position. `wallDefs` array: `{ label, x, z, w, ry }` with absolute world coordinates. Optional `colors` for per-room floor/wall/ceiling color theming. Optional `textures` for tileable wall/floor/ceiling textures with repeat settings. Automatically registers AABB in `state.roomBounds`. Returns `{ floor }`.
 
-**`createDoor(label, pos, rotY, teleportTarget)`** -- Door Group (brown panel, dark wood frame, gold handle, text label above, hover spotlight). Auto-registered in `state.doorTargets`.
+**`createDoor(label, pos, rotY, teleportTarget, targetRoomId)`** -- Door Group (brown panel, dark wood frame, gold handle, text label above, hover spotlight). `targetRoomId` specifies which room to lazy-load when clicked (triggers `transitionToRoom`). Auto-registered in `state.doorTargets`.
 
 **`createExitButton(pos, rotY)`** -- Red EXIT VR button, VR-only visibility. Auto-registered in `state.allExitBtns`.
 
@@ -165,7 +190,7 @@ The largest module. All content factory functions that create interactive 3D obj
 
 **Click priority** (same for VR and desktop):
 1. `tryExitVR` -- checks `state.allExitBtns`
-2. `tryDoorTeleport` -- checks `state.doorTargets` panels; stops active media
+2. `tryDoorTeleport` -- checks `state.doorTargets` panels; if door has a `targetRoomId` different from `state.activeRoom`, calls async `transitionToRoom()` to lazy-load the new room; otherwise instant teleport. Stops active media.
 3. `tryFrameTeleport` -- checks `state.allFrameTargets`:
    - Sub-controls (`isSubControl`): execute without teleporting
    - `keepActiveFrame` items: teleport without stopping active media
@@ -257,7 +282,7 @@ Dave's Room at x=20. The most complex room. Features:
 
 Room has book-pattern-fabric wallpaper, wood flooring, and tinted ceiling.
 
-### rooms/laurasRoom.js (~188 lines)
+### rooms/laurasRoom.js (~480 lines)
 
 Laura's Room at x=-20. Features:
 
@@ -269,8 +294,12 @@ Laura's Room at x=-20. Features:
   - Laura cutout image (`LauraTaDa.png`, transparent, no border, selectable)
   - Family photo, tribute T-shirt front and back images
 - **Cakes dynamic wall (North)**: Triggered by clicking a birthday cake model on a table. Shows a slideshow of 14 cake photos with auto-advance and navigation controls.
-- **George Bailey Award (West wall)**: `bailey-sign.png` photo that, when clicked, reveals an article plaque and award flowers photo via `onPlay`/`onStop` callbacks.
-- **West/South/East walls**: 9 Laura photos (Halloween, races, soccer, statue, clown, gypsy, etc.)
+- **Awards walls**: Master awards toggle triggered by the medallion. Includes:
+  - George Bailey Award (West wall): sign, article plaque, award flowers
+  - Unsung Heroines Award: profile pic, bio text, logo
+  - Shillelagh Award: logo, award photo
+- **Olde Home Day (East wall)**: Triggered by a sandwich board (two leaning planes). Shows 11 photos, 6 videos, logo, and article plaque. Hides other Laura room content when active.
+- **West/South/East walls**: Laura photos (Halloween, races, soccer, statue, clown, gypsy, etc.)
 - Exit button and door back to main room on the front wall.
 
 Room uses same textures as main room (redish-fabric walls, plank flooring).
@@ -283,8 +312,8 @@ Never use `VideoTexture` directly. The render loop draws video frames to a `<can
 ### Static Video Thumbnails
 Videos display pre-generated static JPEG thumbnails loaded via `TextureLoader`. Thumbnail path is auto-detected from `/images/thumbnails/{videoName}.jpg`. When playback starts, the material swaps to the live CanvasTexture. When playback stops, it swaps back to the thumbnail. Generate thumbnails with: `ffmpeg -ss 2 -i video.mp4 -frames:v 1 -update 1 thumbnail.jpg`
 
-### Multi-Room via Offset
-Rooms exist in the same scene at different x offsets (main=0, Dave=20, Laura=-20). Teleporting between rooms sets `dolly.position`. Floor teleport and markers work across rooms via `state.allFloors`.
+### Lazy-Loaded Rooms
+Only one room is in the scene at a time. Rooms are placed at different x offsets (main=0, Dave=20, Laura=-20) but never coexist. When a door is clicked, `transitionToRoom()` disposes the current room (freeing GPU memory), builds the target room (all objects tagged with `userData.roomId`), waits for video metadata and GPU compilation, then teleports the player. This keeps Quest 2 memory and GPU usage low.
 
 ### Camera Room Clamping
 Each room registers an AABB in `state.roomBounds` when created. `state.currentRoomIdx` tracks which room the user is in (updated by `detectRoom()` after door teleports). `clampToRoom()` constrains x/y/z to the current room's bounds. Applied after WASD movement, controller locomotion, OrbitControls orbit/pan, and teleportation.
@@ -294,6 +323,9 @@ Clicking any frame teleports the user eye-level in front of it. If the frame has
 
 ### Frame Hover Effects
 Frame borders glow blue (`emissiveIntensity`) when hovered by VR gaze or desktop mouse. Doors get a spotlight on hover. Desktop cursor changes to pointer on interactive elements.
+
+### Room ID Tagging
+Every scene object is tagged with `userData.roomId` during construction via `tagRoom(obj)`. The `currentRoomId` module variable (set by `setCurrentRoomId()` in `state.js`) is captured at the start of each room build and restored afterward. Async callbacks (GLB loaders, image `onload`) capture `const rid = currentRoomId` at creation time and check `if (state.activeRoom !== rid) return;` before adding objects -- this prevents stale loads from a disposed room from polluting the scene. The `withRoomId(savedId, fn)` utility in `content.js` temporarily restores the context for tagging inside async callbacks.
 
 ### Self-Registering Factories
 `createRoom()`, `createDoor()`, `createExitButton()`, `createVideoScreen()`, `createFramedPhoto()`, `createMuseumPlaque()`, and `createSlideshow()` all automatically register their objects into the appropriate `state` arrays. Room/content code never needs to manually manage these arrays.
@@ -332,9 +364,11 @@ Cancel reverts all modifications in the current session. The modified object cou
 1. Create `src/rooms/newRoom.js`
 2. Export an offset constant (e.g. `export const NEW_X = 40`)
 3. Call `createRoom()` with the offset origin, wall definitions, and optional room-specific colors/textures
-4. Call `createExitButton()` and `createDoor()` for navigation
-5. Import and call `buildNewRoom()` from `src/main.js`
-6. Add a door in an existing room pointing to `new Vector3(NEW_X, 2.2, 0)`
+4. Call `createExitButton()` and `createDoor('Main Room', ..., targetPos, 'main-room')` for navigation back
+5. Register the room in `state.rooms` in `main.js`: `'new-room': { build: buildNewRoom, loaded: false, label: 'New Room' }`
+6. Add a door in an existing room: `createDoor('New Room', pos, rotY, new Vector3(NEW_X, 2.2, 0), 'new-room')`
+7. In async callbacks (GLB loads, image loads), capture `const rid = currentRoomId` at the top, and add abort guards: `if (state.activeRoom !== rid) return;`
+8. Tag all directly-added scene objects with `tagRoom(obj)` (import `currentRoomId` from `state.js`)
 
 ## Quest / VR Notes
 
@@ -347,6 +381,7 @@ Cancel reverts all modifications in the current session. The modified object cou
 - Gaze-based interaction replaces controller ray pointing
 - Videos use `preload="metadata"` initially (to avoid network congestion), switching to `preload="auto"` only when actively playing
 - The loading overlay with progress bar ensures all video metadata is loaded before entering VR
+- The same overlay is reused for room transitions (semi-transparent, shows "Entering [Room Name]..." with progress)
 
 ## Desktop / Mobile Notes
 
@@ -354,3 +389,66 @@ Cancel reverts all modifications in the current session. The modified object cou
 - `index.html` includes a controls legend (bottom-left) showing keyboard/mouse bindings; auto-hidden in VR
 - Mobile: Touch-specific controls legend (pinch/spread/tap), VR button and edit mode hidden, info overlay hidden
 - Desktop floor teleport: hovering the mouse over the floor shows a blue ring marker; clicking teleports to eye height
+
+## Unused Assets in `public/` (Review Pending)
+
+The following files exist in `public/` but are **not currently referenced** by any room. They may be candidates for future content or deletion.
+
+### Images -- Could Be Added to Rooms
+
+| File | Suggested Room |
+|------|----------------|
+| `/images/family/2014-11-08_July4Parade.jpeg` | Main Room "Our Family" wall |
+| `/images/family/familyAtPool.jpeg` | Main Room "Our Family" wall |
+| `/images/family/us-kareoke.jpeg` | Main Room "Our Family" wall |
+| `/images/Laura/LauraRecords.jpeg` | Laura's Room |
+| `/images/SpencerBirthday.JPG` | Main Room "Kids" wall or Dave's Room |
+
+### Videos -- Could Be Added to Rooms
+
+| File | Notes |
+|------|-------|
+| `/video/Jokes.mp4` | Thumbnail already exists (`thumbnails/Jokes.jpg`), never placed in a room |
+| `/video/Dave&LauraPalmSunday.MP4` | Family video, never placed in a room |
+| `/video/Laura/lauraSwing.mov` | Laura video; needs remux to `.mp4` before use |
+
+### Source/Reference Files (Not Displayable)
+
+| File | Notes |
+|------|-------|
+| `/images/Laura/bailey/article-summary.md` | Text notes used to write the Bailey plaque |
+| `/images/Laura/tribute/article-summary.md` | Text notes used to write the tribute plaque |
+| `/images/Laura/tribute/TelegramAndGazzetteLogo.png` | Telegram & Gazette logo; was intended for plaque masthead |
+| `/images/Laura/unsungHero/2017_Laura_Unsung_heroines_program_booklet.pdf` | Source PDF; bio already extracted to plaque |
+| `/images/dad/DaveTaylorsGUIPortfolio.pdf` | Source PDF; already converted to `portfolio/page_*.jpg` |
+| `/audio/dad/music/BillyJoelTheStranger.png` | Album art PNG in music folder (art is embedded in MP3s via ID3 tags) |
+
+### Models -- Unused GLBs
+
+| File | Notes |
+|------|-------|
+| `/models/birthday_cake.glb` | Replaced by `birthday_cake_b.glb` |
+| `/models/Dave.glb` | Replaced by `DaveBust.glb` |
+| `/models/jukebox.glb` | Replaced by `stereo_system.glb` |
+| `/models/sandwich_board.glb` | Sandwich board built from textured planes, not this GLB |
+
+### Textures -- Unused Maps
+
+| File | Notes |
+|------|-------|
+| `/textures/book-pattern-fabric/book_pattern_rough_1k.jpg` | Roughness map; only color texture used |
+| `/textures/hessian-fabric/hessian_380_diff_1k.jpg` | Entire texture set unused |
+| `/textures/redish-fabric/Fabric002_1K-JPG_NormalGL.jpg` | Normal map; only color texture used |
+| `/textures/redish-fabric/Fabric002_1K-JPG_Roughness.jpg` | Roughness map; only color texture used |
+| `/textures/white-brick-wall/Bricks060_1K-PNG_Color.png` | Entire texture set unused |
+| `/textures/white-brick-wall/Bricks060_1K-PNG_NormalGL.png` | Entire texture set unused |
+| `/textures/white-brick-wall/Bricks060_1K-PNG_Roughness.png` | Entire texture set unused |
+| `/textures/wood-floor-blended/wood_floor_diff_1k.jpg` | Entire texture set unused |
+| `/textures/wood-flooring/WoodFloor064_1K-PNG_NormalGL.png` | Normal map; only color texture used |
+| `/textures/wood-flooring/WoodFloor064_1K-PNG_Roughness.png` | Roughness map; only color texture used |
+
+### Other
+
+| File | Notes |
+|------|-------|
+| `/gs_Dave.ply` | Gaussian splat; too heavy for Quest standalone rendering |

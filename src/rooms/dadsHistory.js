@@ -3,7 +3,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import jsmediatags from 'jsmediatags';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
 import { createFramedPhoto, createVideoScreen, createAnaglyphStereo, createStereoPair, createMuseumPlaque, createBorderFrame, createDynamicWall } from '../content.js';
-import { state } from '../state.js';
+import { state, currentRoomId } from '../state.js';
+
+function tagRoom(obj) {
+  if (currentRoomId) obj.userData.roomId = currentRoomId;
+}
 
 
 export const HIST_X = 20;
@@ -100,6 +104,7 @@ export function buildDadsHistoryRoom() {
     new Vector3(HIST_X + 3.5, 1.0, ROOM_D / 2 - 0.05),
     Math.PI,
     new Vector3(0, 2.2, 0),
+    'main-room',
   );
 
   // Titans of Tennis cartoon on east wall, above desk
@@ -129,6 +134,7 @@ export function buildDadsHistoryRoom() {
   titansGroup.position.set(24.61, 3.05, -3.75);
   titansGroup.rotation.y = -1.2707963267948963;
   titansGroup.scale.setScalar(1.1);
+  tagRoom(titansGroup);
   state.scene.add(titansGroup);
 
   const tvW = 2.0, tvH = tvW * (9 / 16);
@@ -151,6 +157,7 @@ export function buildDadsHistoryRoom() {
     ctx: titansCtx,
     tex: titansTex,
     playing: false,
+    roomId: currentRoomId,
   };
   state.allVideos.push(titansVideoEntry);
 
@@ -180,20 +187,24 @@ export function buildDadsHistoryRoom() {
   const gltfLoader = new GLTFLoader();
 
   gltfLoader.load('/models/mahogany_table.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const table = gltf.scene;
     table.name = 'mahogany_table';
     table.scale.setScalar(0.18);
     table.position.set(24.20, -0.02, -1.80);
     table.rotation.y = 1.55;
+    tagRoom(table);
     state.scene.add(table);
   });
 
   gltfLoader.load('/models/AI_Dave.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const dave = gltf.scene;
     dave.name = 'AI_Dave';
     dave.scale.setScalar(0.5);
     dave.position.set(24.74, 0.49, 0.32);
     dave.rotation.y = -2.1;
+    tagRoom(dave);
     state.scene.add(dave);
   });
 
@@ -332,6 +343,7 @@ export function buildDadsHistoryRoom() {
   pdfViewerGroup.add(closeBtn);
 
   const pcRotY = -1.7;
+  tagRoom(pdfViewerGroup);
   state.scene.add(pdfViewerGroup);
 
   function renderPage(pageNum) {
@@ -414,17 +426,22 @@ export function buildDadsHistoryRoom() {
     play: () => { state.activeFrame = workWall.frame; },
     stop: () => {},
     isPlaying: () => false,
+    roomId: currentRoomId,
   });
 
   // Retro PC model (visual only — interaction handled by dynamic wall)
   gltfLoader.load('/models/retro-pc.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const pc = gltf.scene;
     pc.name = 'retro_pc';
     pc.scale.setScalar(0.004806);
     pc.position.copy(pcPos);
     pc.rotation.y = pcRotY;
+    tagRoom(pc);
     state.scene.add(pc);
   }, undefined, (err) => console.warn('Retro PC GLB load error:', err));
+
+  const rid = currentRoomId;
 
   state.allFrameTargets.push({
     mesh: prevBtn,
@@ -441,6 +458,7 @@ export function buildDadsHistoryRoom() {
     },
     stop: () => {},
     isPlaying: () => pdfViewerGroup.visible,
+    roomId: rid,
   });
 
   state.allFrameTargets.push({
@@ -458,6 +476,7 @@ export function buildDadsHistoryRoom() {
     },
     stop: () => {},
     isPlaying: () => pdfViewerGroup.visible,
+    roomId: rid,
   });
 
   state.allFrameTargets.push({
@@ -473,6 +492,7 @@ export function buildDadsHistoryRoom() {
     },
     stop: () => {},
     isPlaying: () => pdfViewerGroup.visible,
+    roomId: rid,
   });
 
   state.allFrameTargets.push({
@@ -487,6 +507,7 @@ export function buildDadsHistoryRoom() {
     },
     stop: () => {},
     isPlaying: () => pdfViewerGroup.visible,
+    roomId: rid,
   });
 
   // Dave portrait on east wall (plain photo, no border)
@@ -501,16 +522,19 @@ export function buildDadsHistoryRoom() {
   photoMesh.position.set(24.96, 2.40, 2.35);
   photoMesh.rotation.y = -Math.PI / 2;
   photoMesh.scale.setScalar(1.95);
+  tagRoom(photoMesh);
   state.scene.add(photoMesh);
 
   // Wooden frame around Dave photo
   gltfLoader.load('/models/simple_wooden_picture_frame.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const frame = gltf.scene;
     frame.name = 'wooden_frame';
     frame.scale.setScalar(0.0266);
     frame.position.set(24.97, 2.35, 3.35);
     frame.rotation.y = -Math.PI / 2;
     frame.rotation.z = Math.PI / 2;
+    tagRoom(frame);
     state.scene.add(frame);
   }, undefined, (err) => console.warn('Frame GLB load error:', err));
 
@@ -545,32 +569,37 @@ export function buildDadsHistoryRoom() {
 
   // Dave bust on marble pedestal (near east wall)
   gltfLoader.load('/models/pedestal.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const pedestal = gltf.scene;
     pedestal.name = 'dave_pedestal';
     pedestal.scale.setScalar(2.0);
     pedestal.position.set(16.49, 0, -4.20);
+    tagRoom(pedestal);
     state.scene.add(pedestal);
   });
 
   gltfLoader.load('/models/DaveBust.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const bust = gltf.scene;
     bust.name = 'DaveBust';
     bust.scale.setScalar(0.605);
     bust.position.set(15.81, 1.45, -4.16);
     bust.rotation.y = 0.75;
+    tagRoom(bust);
     state.scene.add(bust);
   }, undefined, (err) => console.warn('DaveBust GLB load error:', err));
 
   // Stereo system on the mahogany table
   gltfLoader.load('/models/stereo_system.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const stereo = gltf.scene;
     stereo.name = 'stereo_system';
     stereo.scale.setScalar(3.0);
     stereo.position.set(23.98, 1.15, -2.28);
     stereo.rotation.y = -1.58;
+    tagRoom(stereo);
     state.scene.add(stereo);
 
-    // Invisible hit box over the entire stereo (body + speakers)
     const stereoHit = new Mesh(
       new BoxGeometry(1.6, 0.6, 1.6),
       new MeshBasicMaterial({ visible: false }),
@@ -578,12 +607,13 @@ export function buildDadsHistoryRoom() {
     stereoHit.position.copy(stereo.position);
     stereoHit.position.y += 0.2;
     stereoHit.rotation.y = stereo.rotation.y;
+    tagRoom(stereoHit);
     state.scene.add(stereoHit);
 
-    // Hover highlight — spotlight from above
     const hoverSpot = new SpotLight(0xeeeeff, 0, 0, Math.PI / 12, 0.7, 0);
     hoverSpot.position.set(stereo.position.x, stereo.position.y + 2.5, stereo.position.z);
     hoverSpot.target = stereo;
+    tagRoom(hoverSpot);
     state.scene.add(hoverSpot);
     state.scene.add(hoverSpot.target);
 
@@ -629,6 +659,8 @@ export function buildDadsHistoryRoom() {
   let trackIdx = 0;
   const stereoAudio = new Audio();
   stereoAudio.preload = 'none';
+
+  state.allVideos.push({ vid: stereoAudio, playing: false, roomId: rid });
 
   const artCanvas = document.createElement('canvas');
   artCanvas.width = 512;
@@ -808,6 +840,7 @@ export function buildDadsHistoryRoom() {
   artMesh.position.set(23.67, 1.75, -2.30);
   artMesh.rotation.y = -1.58;
   artMesh.scale.setScalar(0.514);
+  tagRoom(artMesh);
   state.scene.add(artMesh);
 
   // Skip button below the display
@@ -831,10 +864,12 @@ export function buildDadsHistoryRoom() {
   skipBtn.position.set(23.58, 1.35, -2.21);
   skipBtn.rotation.y = -1.58;
   skipBtn.scale.setScalar(0.386);
+  tagRoom(skipBtn);
   state.scene.add(skipBtn);
 
   // Register stereo model as clickable (delayed until GLB loads)
   const waitForStereo = setInterval(() => {
+    if (state.activeRoom !== rid) { clearInterval(waitForStereo); return; }
     if (state._stereoHit) {
       clearInterval(waitForStereo);
       state.allFrameTargets.push({
@@ -850,6 +885,7 @@ export function buildDadsHistoryRoom() {
           drawStopped();
         },
         isPlaying: () => !stereoAudio.paused && !stereoAudio.ended,
+        roomId: rid,
       });
     }
   }, 100);
@@ -869,6 +905,7 @@ export function buildDadsHistoryRoom() {
       drawStopped();
     },
     isPlaying: () => !stereoAudio.paused && !stereoAudio.ended,
+    roomId: rid,
   };
   state.allFrameTargets.push(stereoFrame);
 
@@ -885,5 +922,6 @@ export function buildDadsHistoryRoom() {
     },
     stop: () => {},
     isPlaying: () => !stereoAudio.paused && !stereoAudio.ended,
+    roomId: rid,
   });
 }

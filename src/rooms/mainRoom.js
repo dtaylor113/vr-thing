@@ -1,6 +1,10 @@
 import { Vector3, TextureLoader, PlaneGeometry, MeshBasicMaterial, Mesh, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { state } from '../state.js';
+import { state, currentRoomId } from '../state.js';
+
+function tagRoom(obj) {
+  if (currentRoomId) obj.userData.roomId = currentRoomId;
+}
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D, ROOM_H } from '../room.js';
 import { createVideoScreen, createFramedPhoto } from '../content.js';
 import { HIST_X } from './dadsHistory.js';
@@ -90,21 +94,27 @@ export function buildMainRoom() {
   // 3D Picture frame + pedestal (Mom/Dad wall)
   const gltfLoader = new GLTFLoader();
 
+  const rid = currentRoomId;
+
   gltfLoader.load('/models/pedestal.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const pedestal = gltf.scene;
     pedestal.name = 'pedestal';
     pedestal.scale.setScalar(1.24);
     pedestal.position.set(3.95, 0.57, 4.56);
     pedestal.rotation.y = -2.35;
+    tagRoom(pedestal);
     state.scene.add(pedestal);
   });
 
   gltfLoader.load('/models/frame.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
     const frame = gltf.scene;
     frame.name = 'picture_frame';
     frame.scale.setScalar(0.8);
     frame.position.set(4.31, 1.21, 4.32);
     frame.rotation.y = 0.654;
+    tagRoom(frame);
     state.scene.add(frame);
   });
 
@@ -119,6 +129,7 @@ export function buildMainRoom() {
   usPhoto.position.set(4.96, 2.42, 0.05);
   usPhoto.scale.set(1.3257, 1.1979, 1.0);
   usPhoto.rotation.y = -Math.PI / 2;
+  tagRoom(usPhoto);
   state.scene.add(usPhoto);
 
   // Wedding invitation on Our Family wall
@@ -187,6 +198,7 @@ export function buildMainRoom() {
     new Vector3(ROOM_W / 2 - 0.05, 1.0, -3),
     -Math.PI / 2,
     new Vector3(HIST_X, 2.2, 0),
+    'daves-room',
   );
 
   // Door to Laura's Room (Our Family wall, right side)
@@ -195,5 +207,6 @@ export function buildMainRoom() {
     new Vector3(ROOM_W / 2 - 0.05, 1.0, 3),
     -Math.PI / 2,
     new Vector3(LAURA_X, 2.2, 0),
+    'lauras-room',
   );
 }

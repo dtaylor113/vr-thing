@@ -12,6 +12,7 @@ import {
 import { state } from './state.js';
 import { detectRoom } from './locomotion.js';
 import { isEditMode } from './editMode.js';
+import { transitionToRoom } from './roomManager.js';
 
 const raycaster = new Raycaster();
 const tempDir = new Vector3();
@@ -70,19 +71,29 @@ function tryExitVR() {
   return false;
 }
 
+let transitioning = false;
+
 function tryDoorTeleport(isDesktop) {
+  if (transitioning) return false;
   const panels = state.doorTargets.map((d) => d.panel);
   const hits = raycaster.intersectObjects(panels);
   if (hits.length > 0) {
     const door = state.doorTargets.find((d) => d.panel === hits[0].object);
     if (door) {
-      stopActiveFrame();
-      if (isDesktop) {
-        desktopTeleport(door.target, new Vector3(door.target.x, door.target.y, door.target.z - 2));
+      if (door.targetRoomId && door.targetRoomId !== state.activeRoom) {
+        transitioning = true;
+        transitionToRoom(door.targetRoomId, door.target).then(() => {
+          transitioning = false;
+        });
       } else {
-        state.dolly.position.set(door.target.x, 0.5, door.target.z);
+        stopActiveFrame();
+        if (isDesktop) {
+          desktopTeleport(door.target, new Vector3(door.target.x, door.target.y, door.target.z - 2));
+        } else {
+          state.dolly.position.set(door.target.x, 0.5, door.target.z);
+        }
+        detectRoom(door.target);
       }
-      detectRoom(door.target);
       return true;
     }
   }

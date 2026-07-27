@@ -14,8 +14,12 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
 } from 'three';
-import { state } from './state.js';
+import { state, currentRoomId } from './state.js';
 import { makeTextTexture } from './content.js';
+
+function tagRoom(obj) {
+  if (currentRoomId) obj.userData.roomId = currentRoomId;
+}
 
 const texLoader = new TextureLoader();
 
@@ -56,6 +60,7 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(origin.x, origin.y, origin.z);
   floor.name = 'floor';
+  tagRoom(floor);
   scene.add(floor);
   state.allFloors.push(floor);
 
@@ -63,6 +68,7 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
   const ceiling = new Mesh(new PlaneGeometry(ROOM_W, ROOM_D), ceilingMat);
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set(origin.x, ROOM_H + origin.y, origin.z);
+  tagRoom(ceiling);
   scene.add(ceiling);
 
   wallDefs.forEach((d) => {
@@ -77,6 +83,7 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
     const wall = new Mesh(new PlaneGeometry(d.w, ROOM_H), wallMat);
     wall.position.set(d.x, ROOM_H / 2 + origin.y, d.z);
     wall.rotation.y = d.ry;
+    tagRoom(wall);
     scene.add(wall);
 
     if (d.label) {
@@ -90,6 +97,7 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
       const nz = d.z === origin.z ? 0 : (d.z > origin.z ? -inward : inward);
       title.position.set(d.x + nx, ROOM_H - 0.35 + origin.y, d.z + nz);
       title.rotation.y = d.ry;
+      tagRoom(title);
       scene.add(title);
     }
   });
@@ -97,9 +105,11 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
   // Lighting (2 lights: bright center + soft ambient)
   const centerLight = new PointLight(0xffeedd, 120, 25);
   centerLight.position.set(origin.x, 3.8 + origin.y, origin.z);
+  tagRoom(centerLight);
   scene.add(centerLight);
 
   const ambLight = new AmbientLight(0xddeeff, 0.4);
+  tagRoom(ambLight);
   scene.add(ambLight);
 
   const margin = 0.3;
@@ -110,6 +120,7 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
     maxZ: origin.z + ROOM_D / 2 - margin,
     minY: origin.y,
     maxY: origin.y + ROOM_H - 0.2,
+    roomId: currentRoomId,
   });
 
   return { floor };
@@ -118,7 +129,7 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
 const DOOR_W = 0.9;
 const DOOR_H = 2.0;
 
-export function createDoor(label, pos, rotY, teleportTarget) {
+export function createDoor(label, pos, rotY, teleportTarget, targetRoomId) {
   const { scene } = state;
   const group = new Group();
 
@@ -159,15 +170,17 @@ export function createDoor(label, pos, rotY, teleportTarget) {
 
   group.position.copy(pos);
   group.rotation.y = rotY;
+  tagRoom(group);
   scene.add(group);
 
   const hoverSpot = new SpotLight(0xeeeeff, 0, 0, Math.PI / 10, 0.7, 0);
   hoverSpot.position.set(pos.x, pos.y + 2.5, pos.z);
   hoverSpot.target = group;
+  tagRoom(hoverSpot);
   scene.add(hoverSpot);
   scene.add(hoverSpot.target);
 
-  state.doorTargets.push({ panel, group, target: teleportTarget, panelMat, hoverSpot });
+  state.doorTargets.push({ panel, group, target: teleportTarget, panelMat, hoverSpot, roomId: currentRoomId, targetRoomId });
   return { group, panel };
 }
 
@@ -184,6 +197,7 @@ export function createExitButton(pos, rotY) {
   btn.position.copy(pos);
   btn.rotation.y = rotY;
   btn.name = 'exitBtn';
+  tagRoom(btn);
   scene.add(btn);
   state.allExitBtns.push(btn);
   return btn;
