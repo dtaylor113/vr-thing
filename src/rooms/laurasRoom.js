@@ -1,4 +1,4 @@
-import { Vector3, CylinderGeometry, MeshStandardMaterial, MeshBasicMaterial, Mesh, PlaneGeometry, TextureLoader, SRGBColorSpace } from 'three';
+import { Vector3, Group, CylinderGeometry, MeshStandardMaterial, MeshBasicMaterial, Mesh, PlaneGeometry, TextureLoader, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
 import { createVideoScreen, createFramedPhoto, createDynamicWall, createMuseumPlaque, makeTextTexture, createSlideshow } from '../content.js';
@@ -89,7 +89,7 @@ export function buildLaurasRoom() {
     const table = gltf.scene;
     table.name = 'laura_table';
     table.scale.set(0.1541, 0.4350, 0.1387);
-    table.position.set(-16.06, 0.05, -3.69);
+    table.position.set(-16.7329, 0.05, -3.6313);
     table.rotation.y = 0.05;
     state.scene.add(table);
   });
@@ -107,7 +107,7 @@ export function buildLaurasRoom() {
     ],
   );
   coin.name = 'tribute_medallion';
-  coin.position.set(-16.26, 1.44, -3.44);
+  coin.position.set(-16.8871, 1.44, -3.44);
   coin.rotation.set(-0.0813, 0.6714, 1.5836);
   state.scene.add(coin);
 
@@ -130,8 +130,8 @@ export function buildLaurasRoom() {
   gltfLoader.load('/models/realistic_wooden_table.glb', (gltf) => {
     const table = gltf.scene;
     table.name = 'cake_table';
-    table.scale.set(0.1541, 0.4350, 0.1387);
-    table.position.set(cakeTableX, 0.05, cakeTableZ);
+    table.scale.set(0.1541, 0.4350, 0.1277);
+    table.position.set(-23.364, 0.05, -2.7686);
     table.rotation.y = -0.05;
     state.scene.add(table);
   });
@@ -140,7 +140,7 @@ export function buildLaurasRoom() {
     const cake = gltf.scene;
     cake.name = 'birthday_cake';
     cake.scale.setScalar(1.2);
-    cake.position.set(-24.02, 1.28, -3.54);
+    cake.position.set(-23.4068, 1.28, -2.5865);
     state.scene.add(cake);
   }, undefined, (err) => console.warn('Cake GLB load error:', err));
 
@@ -225,34 +225,54 @@ export function buildLaurasRoom() {
     'plaque:shillelagh_article', 'photo:Leprechaun-Society-Logo.png', 'photo:laura-leprechaun-society-award.png',
   ];
 
+  const ohdContentNames = [
+    'plaque:ohd_article', 'photo:oldehomedaylogo.png',
+    'video:reeseSpin.mp4', 'video:reese.mp4', 'video:reese2.mp4',
+    'video:reese3.mp4', 'video:reeseDive.mp4', 'video:reeseSpencerAnnika.mp4',
+    'photo:Magician.png', 'photo:PerformanceAtOldeHomeDay.png',
+    'photo:ReeseWithMickyAndMinneyMouse.png', 'photo:ReeseWithSnake.png',
+    'photo:ReeseWithStiltRedSox.png', 'photo:SpencerOnInflatable.png',
+    'photo:Venders.png', 'photo:BoysInDemolitionZone.png',
+    'photo:BoysWorkingOldeHomeDay.png', 'photo:Cinderella.png', 'photo:Duck-Game.png',
+  ];
+
+  const ohdHideNames = [
+    ...defaultWallNames,
+    'photo:LauraHalloween.jpg', 'photo:LauraHalloweenMummy.jpg', 'photo:LauraClown.jpg',
+    'photo:LauraRace.jpg', 'photo:LauraRace2.jpg', 'photo:boysMomNapTime.jpg',
+    'photo:LauraSoccer.jpg', 'photo:LauraStatue.jpg', 'photo:LauraGypsy.jpg',
+  ];
+
   const allRegularPhotos = [
     ...defaultWallNames,
     'photo:LauraHalloween.jpg', 'photo:LauraHalloweenMummy.jpg', 'photo:LauraClown.jpg',
     'photo:LauraRace.jpg', 'photo:LauraRace2.jpg', 'photo:boysMomNapTime.jpg',
     'photo:LauraSoccer.jpg', 'photo:LauraStatue.jpg', 'photo:LauraGypsy.jpg',
-    'plaque:ohd_article', 'photo:oldehomedaylogo.png',
-    'video:reeseSpin.mp4', 'video:reese.mp4', 'video:reese2.mp4',
-    'video:reese3.mp4', 'video:reeseDive.mp4', 'video:reeseSpencerAnnika.mp4',
   ];
 
+  let ohdToggle = null;
+
   const awardsToggle = createDynamicWall({
-    triggerHitPos: new Vector3(-16.07, 0.75, -3.65),
+    triggerHitPos: new Vector3(-16.8871, 0.75, -3.6313),
     triggerHitSize: new Vector3(0.8, 1.5, 0.8),
-    triggerSpotPos: new Vector3(-16.15, 3.0, -3.54),
-    triggerSpotTarget: new Vector3(-16.15, 1.0, -3.54),
+    triggerSpotPos: new Vector3(-16.8871, 3.0, -3.6313),
+    triggerSpotTarget: new Vector3(-16.8871, 1.0, -3.6313),
     title: '',
     titlePos: new Vector3(LAURA_X, 3.6, bz),
     titleRotY: 0,
     contentNames: allAwardsContent,
     hideNames: allRegularPhotos,
+    onShow: () => {
+      if (ohdToggle?.isVisible()) ohdToggle.setVisible(false);
+    },
   });
 
   // --- Cake dynamic wall (independent, but deactivates awards if active) ---
   createDynamicWall({
-    triggerHitPos: new Vector3(cakeTableX, 0.75, cakeTableZ),
+    triggerHitPos: new Vector3(-23.364, 0.75, -2.7686),
     triggerHitSize: new Vector3(0.8, 1.5, 0.8),
-    triggerSpotPos: new Vector3(cakeTableX, 3.0, cakeTableZ),
-    triggerSpotTarget: new Vector3(cakeTableX, 1.0, cakeTableZ),
+    triggerSpotPos: new Vector3(-23.364, 3.0, -2.7686),
+    triggerSpotTarget: new Vector3(-23.364, 1.0, -2.7686),
     title: 'Cakes',
     titlePos: new Vector3(LAURA_X, 3.5, bz),
     titleRotY: 0,
@@ -260,6 +280,25 @@ export function buildLaurasRoom() {
     contentSpotTarget: new Vector3(LAURA_X, 2.0, bz),
     contentNames: cakeContentNames,
     hideNames: defaultWallNames,
+    onShow: () => {
+      if (awardsToggle.isVisible()) awardsToggle.setVisible(false);
+      if (ohdToggle?.isVisible()) ohdToggle.setVisible(false);
+    },
+  });
+
+  // --- OHD dynamic wall (sandwich board trigger, shows east wall content) ---
+  ohdToggle = createDynamicWall({
+    triggerHitPos: new Vector3(-17.0217, 0.5, 2.3077),
+    triggerHitSize: new Vector3(1.0, 1.2, 1.0),
+    triggerSpotPos: new Vector3(-17.0217, 2.5, 2.3077),
+    triggerSpotTarget: new Vector3(-17.0217, 0.5, 2.3077),
+    title: '',
+    titlePos: new Vector3(ex, 3.6, 0),
+    titleRotY: eRotY,
+    contentSpotPos: new Vector3(ex + 2.0, 3.9, 0),
+    contentSpotTarget: new Vector3(ex, 2.0, 0),
+    contentNames: ohdContentNames,
+    hideNames: ohdHideNames,
     onShow: () => {
       if (awardsToggle.isVisible()) awardsToggle.setVisible(false);
     },
@@ -339,6 +378,60 @@ export function buildLaurasRoom() {
     new Vector3(ex, 3.0822, 2.1686), eRotY, { keepActiveFrame: true });
   createVideoScreen('/video/Laura/oldehomeday/reeseSpencerAnnika.mp4', 0.87,
     new Vector3(ex, 1.1874, 3.0924), eRotY, { keepActiveFrame: true });
+
+  // --- Sandwich board A-frame sign on floor in front of OHD wall ---
+  const boardTex = new TextureLoader().load('/images/Laura/oldhomeday/oldehomedaysandwhichboard.png');
+  boardTex.colorSpace = SRGBColorSpace;
+  const boardW = 0.8, boardH = boardW * 1.324;
+  const boardMat = new MeshBasicMaterial({ map: boardTex, side: 2 });
+  const boardGeom = new PlaneGeometry(boardW, boardH);
+
+  const boardGroup = new Group();
+  boardGroup.name = 'ohd_sandwich_board';
+
+  // Front panel: leans outward from top
+  const frontPanel = new Mesh(boardGeom, boardMat.clone());
+  frontPanel.position.set(0, boardH * Math.cos(0.4) / 2, boardH * Math.sin(0.4) / 2);
+  frontPanel.rotation.x = -0.4;
+  boardGroup.add(frontPanel);
+
+  // Back panel: leans outward from top
+  const backPanel = new Mesh(boardGeom, boardMat.clone());
+  backPanel.position.set(0, boardH * Math.cos(0.4) / 2, -boardH * Math.sin(0.4) / 2);
+  backPanel.rotation.x = 0.4;
+  boardGroup.add(backPanel);
+
+  boardGroup.position.set(-17.0217, 0, 2.3077);
+  boardGroup.rotation.set(Math.PI, -1.1868, Math.PI);
+  state.scene.add(boardGroup);
+
+  // --- OHD photos on north wall (hidden by default, shown by OHD toggle) ---
+  createFramedPhoto('/images/Laura/oldhomeday/Magician.png', 1.0, 1.33,
+    new Vector3(LAURA_X - 3.5, 2.5, bz), 0, { keepActiveFrame: true });
+  createFramedPhoto('/images/Laura/oldhomeday/PerformanceAtOldeHomeDay.png', 1.2, 0.9,
+    new Vector3(LAURA_X - 1.5, 2.5, bz), 0, { keepActiveFrame: true });
+  createFramedPhoto('/images/Laura/oldhomeday/ReeseWithMickyAndMinneyMouse.png', 1.0, 1.33,
+    new Vector3(LAURA_X + 1.5, 2.5, bz), 0, { keepActiveFrame: true });
+  createFramedPhoto('/images/Laura/oldhomeday/Cinderella.png', 1.0, 1.33,
+    new Vector3(LAURA_X + 3.5, 2.5, bz), 0, { keepActiveFrame: true });
+
+  // --- OHD photos on west wall (hidden by default, shown by OHD toggle) ---
+  createFramedPhoto('/images/Laura/oldhomeday/ReeseWithSnake.png', 1.0, 1.33,
+    new Vector3(wx, 2.5, -1.0), wRotY, { keepActiveFrame: true });
+  createFramedPhoto('/images/Laura/oldhomeday/ReeseWithStiltRedSox.png', 1.0, 1.33,
+    new Vector3(wx, 2.5, 1.0), wRotY, { keepActiveFrame: true });
+  createFramedPhoto('/images/Laura/oldhomeday/SpencerOnInflatable.png', 1.2, 0.9,
+    new Vector3(wx, 2.5, 3.0), wRotY, { keepActiveFrame: true });
+  createFramedPhoto('/images/Laura/oldhomeday/Duck-Game.png', 1.2, 0.9,
+    new Vector3(wx, 1.0, 1.0), wRotY, { keepActiveFrame: true });
+
+  // --- OHD photos on south wall (hidden by default, shown by OHD toggle) ---
+  createFramedPhoto('/images/Laura/oldhomeday/Venders.png', 1.2, 0.9,
+    new Vector3(LAURA_X - 2.5, 2.5, sz), sRotY, { keepActiveFrame: true });
+  createFramedPhoto('/images/Laura/oldhomeday/BoysInDemolitionZone.png', 1.0, 1.33,
+    new Vector3(LAURA_X, 2.5, sz), sRotY, { keepActiveFrame: true });
+  createFramedPhoto('/images/Laura/oldhomeday/BoysWorkingOldeHomeDay.png', 1.2, 0.9,
+    new Vector3(LAURA_X + 2.5, 2.5, sz), sRotY, { keepActiveFrame: true });
 
   // --- Photos moved from east wall to west wall (visible by default, hidden when awards active) ---
   createFramedPhoto('/images/Laura/LauraSoccer.jpg', 0.9, 1.2,
