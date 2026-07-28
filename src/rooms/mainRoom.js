@@ -1,9 +1,16 @@
 import { Vector3, TextureLoader, PlaneGeometry, MeshBasicMaterial, Mesh, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { state, currentRoomId } from '../state.js';
+import { state, currentRoomId, setCurrentRoomId } from '../state.js';
 
 function tagRoom(obj) {
   if (currentRoomId) obj.userData.roomId = currentRoomId;
+}
+
+function withRoomId(savedId, fn) {
+  const prev = currentRoomId;
+  setCurrentRoomId(savedId);
+  fn();
+  setCurrentRoomId(prev);
 }
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D, ROOM_H } from '../room.js';
 import { createVideoScreen, createFramedPhoto } from '../content.js';
@@ -98,6 +105,7 @@ export function buildMainRoom() {
 
   gltfLoader.load('/models/pedestal.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const pedestal = gltf.scene;
     pedestal.name = 'pedestal';
     pedestal.scale.setScalar(1.24);
@@ -105,10 +113,12 @@ export function buildMainRoom() {
     pedestal.rotation.y = -2.35;
     tagRoom(pedestal);
     state.scene.add(pedestal);
+    });
   });
 
   gltfLoader.load('/models/frame.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const frame = gltf.scene;
     frame.name = 'picture_frame';
     frame.scale.setScalar(0.8);
@@ -116,6 +126,7 @@ export function buildMainRoom() {
     frame.rotation.y = 0.654;
     tagRoom(frame);
     state.scene.add(frame);
+    });
   });
 
   // Wedding photo on Our Family wall (transparent cutout, no frame)

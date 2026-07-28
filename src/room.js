@@ -13,6 +13,7 @@ import {
   TextureLoader,
   RepeatWrapping,
   SRGBColorSpace,
+  CanvasTexture,
 } from 'three';
 import { state, currentRoomId } from './state.js';
 import { makeTextTexture } from './content.js';
@@ -140,32 +141,93 @@ export function createDoor(label, pos, rotY, teleportTarget, targetRoomId) {
     emissive: 0x8B5A2B,
     emissiveIntensity: 0.15,
   });
-  const panel = new Mesh(new BoxGeometry(DOOR_W, DOOR_H, 0.08), panelMat);
+  const panel = new Mesh(new BoxGeometry(DOOR_W, DOOR_H, 0.005), panelMat);
   group.add(panel);
 
   const doorFrameMat = new MeshStandardMaterial({ color: 0x654321, roughness: 0.5 });
   const fw = 0.06;
-  const topBar = new Mesh(new BoxGeometry(DOOR_W + fw * 2, fw, 0.1), doorFrameMat);
+  const topBar = new Mesh(new BoxGeometry(DOOR_W + fw * 2, fw, 0.008), doorFrameMat);
   topBar.position.set(0, DOOR_H / 2 + fw / 2, 0);
   group.add(topBar);
-  const leftBar = new Mesh(new BoxGeometry(fw, DOOR_H, 0.1), doorFrameMat);
+  const leftBar = new Mesh(new BoxGeometry(fw, DOOR_H, 0.008), doorFrameMat);
   leftBar.position.set(-DOOR_W / 2 - fw / 2, 0, 0);
   group.add(leftBar);
-  const rightBar = new Mesh(new BoxGeometry(fw, DOOR_H, 0.1), doorFrameMat);
+  const rightBar = new Mesh(new BoxGeometry(fw, DOOR_H, 0.008), doorFrameMat);
   rightBar.position.set(DOOR_W / 2 + fw / 2, 0, 0);
   group.add(rightBar);
 
   const handleMat = new MeshStandardMaterial({ color: 0xCCA000, roughness: 0.3, metalness: 0.7 });
-  const handle = new Mesh(new BoxGeometry(0.08, 0.04, 0.06), handleMat);
-  handle.position.set(0.3, 0, -0.07);
+  const handle = new Mesh(new BoxGeometry(0.08, 0.04, 0.04), handleMat);
+  handle.position.set(0.3, 0, -0.025);
   group.add(handle);
 
-  const labelTex = makeTextTexture(label, 'transparent', '#ffcc66', 512, 128, 48);
-  const labelMesh = new Mesh(
-    new PlaneGeometry(1.4, 0.3),
-    new MeshBasicMaterial({ map: labelTex, transparent: true }),
-  );
-  labelMesh.position.set(0, DOOR_H / 2 + 0.3, -0.01);
+  const labelCanvas = document.createElement('canvas');
+  const cW = 512, cH = 160;
+  labelCanvas.width = cW;
+  labelCanvas.height = cH;
+  const lCtx = labelCanvas.getContext('2d');
+
+  const cr = 12;
+  const m = 4;
+
+  // Brass plate filling the entire canvas
+  lCtx.beginPath();
+  lCtx.roundRect(m, m, cW - m * 2, cH - m * 2, cr);
+  const grad = lCtx.createLinearGradient(0, 0, cW, cH);
+  grad.addColorStop(0, '#d4a84b');
+  grad.addColorStop(0.3, '#f0d88a');
+  grad.addColorStop(0.5, '#e8c868');
+  grad.addColorStop(0.7, '#f0d88a');
+  grad.addColorStop(1, '#b8903a');
+  lCtx.fillStyle = grad;
+  lCtx.fill();
+  lCtx.strokeStyle = '#c89830';
+  lCtx.lineWidth = 2;
+  lCtx.stroke();
+
+  // Inner border
+  lCtx.beginPath();
+  lCtx.roundRect(m + 8, m + 8, cW - (m + 8) * 2, cH - (m + 8) * 2, cr - 3);
+  lCtx.strokeStyle = 'rgba(90, 60, 20, 0.45)';
+  lCtx.lineWidth = 1.5;
+  lCtx.stroke();
+
+  // Corner screws
+  const screwR = 5, screwOff = 16;
+  for (const [sx, sy] of [
+    [screwOff, screwOff], [cW - screwOff, screwOff],
+    [screwOff, cH - screwOff], [cW - screwOff, cH - screwOff],
+  ]) {
+    const sg = lCtx.createRadialGradient(sx - 1, sy - 1, 0, sx, sy, screwR);
+    sg.addColorStop(0, '#f0e0a0');
+    sg.addColorStop(0.6, '#c89830');
+    sg.addColorStop(1, '#906820');
+    lCtx.beginPath();
+    lCtx.arc(sx, sy, screwR, 0, Math.PI * 2);
+    lCtx.fillStyle = sg;
+    lCtx.fill();
+  }
+
+  // Engraved text
+  lCtx.textAlign = 'center';
+  lCtx.textBaseline = 'middle';
+  lCtx.font = '900 58px "Palatino Linotype", Palatino, "Book Antiqua", Garamond, serif';
+  lCtx.fillStyle = 'rgba(60, 35, 10, 0.3)';
+  lCtx.fillText(label, cW / 2, cH / 2 + 2);
+  lCtx.fillStyle = '#4a2c10';
+  lCtx.fillText(label, cW / 2, cH / 2);
+
+  const labelTex = new CanvasTexture(labelCanvas);
+  const plateW = DOOR_W - 0.14;
+  const plateH = plateW * (cH / cW);
+  const labelMat = new MeshBasicMaterial({
+    map: labelTex,
+    side: DoubleSide,
+    depthTest: false,
+  });
+  const labelMesh = new Mesh(new PlaneGeometry(plateW, plateH), labelMat);
+  labelMesh.renderOrder = 1;
+  labelMesh.position.set(0, DOOR_H / 2 - plateH / 2 - 0.08, -0.01);
   group.add(labelMesh);
 
   group.position.copy(pos);

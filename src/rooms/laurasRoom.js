@@ -2,10 +2,17 @@ import { Vector3, Group, CylinderGeometry, MeshStandardMaterial, MeshBasicMateri
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
 import { createVideoScreen, createFramedPhoto, createDynamicWall, createMuseumPlaque, makeTextTexture, createSlideshow } from '../content.js';
-import { state, currentRoomId } from '../state.js';
+import { state, currentRoomId, setCurrentRoomId } from '../state.js';
 
 function tagRoom(obj) {
   if (currentRoomId) obj.userData.roomId = currentRoomId;
+}
+
+function withRoomId(savedId, fn) {
+  const prev = currentRoomId;
+  setCurrentRoomId(savedId);
+  fn();
+  setCurrentRoomId(prev);
 }
 
 export const LAURA_X = -20;
@@ -94,6 +101,7 @@ export function buildLaurasRoom() {
 
   gltfLoader.load('/models/realistic_wooden_table.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const table = gltf.scene;
     table.name = 'laura_table';
     table.scale.set(0.1541, 0.4350, 0.1387);
@@ -101,6 +109,7 @@ export function buildLaurasRoom() {
     table.rotation.y = 0.05;
     tagRoom(table);
     state.scene.add(table);
+    });
   });
 
   const texLoader = new TextureLoader();
@@ -139,6 +148,7 @@ export function buildLaurasRoom() {
 
   gltfLoader.load('/models/realistic_wooden_table.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const table = gltf.scene;
     table.name = 'cake_table';
     table.scale.set(0.1541, 0.4350, 0.1277);
@@ -146,16 +156,19 @@ export function buildLaurasRoom() {
     table.rotation.y = -0.05;
     tagRoom(table);
     state.scene.add(table);
+    });
   });
 
   gltfLoader.load('/models/birthday_cake_b.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const cake = gltf.scene;
     cake.name = 'birthday_cake';
     cake.scale.setScalar(1.2);
     cake.position.set(-23.4068, 1.28, -2.5865);
     tagRoom(cake);
     state.scene.add(cake);
+    });
   }, undefined, (err) => console.warn('Cake GLB load error:', err));
 
   // --- George Bailey Award on west wall (all hidden by default, shown by awards toggle) ---

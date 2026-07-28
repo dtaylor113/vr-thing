@@ -12,7 +12,7 @@ import {
 import { state } from './state.js';
 import { detectRoom } from './locomotion.js';
 import { isEditMode } from './editMode.js';
-import { transitionToRoom } from './roomManager.js';
+import { transitionToRoom, VR_DOLLY_Y } from './roomManager.js';
 
 const raycaster = new Raycaster();
 const tempDir = new Vector3();
@@ -90,7 +90,7 @@ function tryDoorTeleport(isDesktop) {
         if (isDesktop) {
           desktopTeleport(door.target, new Vector3(door.target.x, door.target.y, door.target.z - 2));
         } else {
-          state.dolly.position.set(door.target.x, 0.5, door.target.z);
+          state.dolly.position.set(door.target.x, VR_DOLLY_Y, door.target.z);
         }
         detectRoom(door.target);
       }
@@ -131,7 +131,9 @@ function tryFrameTeleport(isDesktop) {
           if (isDesktop) {
             desktopTeleport(frame.target, frame.contentPos);
           } else {
-            state.dolly.position.copy(frame.target);
+            const frameY = frame.contentPos ? frame.contentPos.y : frame.target.y;
+            const dollyY = Math.max(VR_DOLLY_Y, frameY - 1.5);
+            state.dolly.position.set(frame.target.x, dollyY, frame.target.z);
           }
         }
         if (frame.play) {
@@ -151,7 +153,7 @@ function tryTeleport() {
   const hits = raycaster.intersectObjects(state.allFloors);
   if (hits.length > 0) {
     const pt = hits[0].point;
-    state.dolly.position.set(pt.x, pt.y, pt.z);
+    state.dolly.position.set(pt.x, VR_DOLLY_Y, pt.z);
     return true;
   }
   return false;

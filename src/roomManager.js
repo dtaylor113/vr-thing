@@ -1,6 +1,18 @@
+import {
+  Mesh,
+  Group,
+  PlaneGeometry,
+  SphereGeometry,
+  MeshBasicMaterial,
+  CanvasTexture,
+  BackSide,
+  DoubleSide,
+} from 'three';
 import { state, setCurrentRoomId } from './state.js';
 import { allVideosReady, resetVideoLoadPromises } from './content.js';
 import { detectRoom } from './locomotion.js';
+
+const VR_DOLLY_Y = 0.7;
 
 function disposeObject(obj) {
   if (obj.geometry) obj.geometry.dispose();
@@ -70,21 +82,83 @@ export function loadRoom(roomId) {
   state.currentRoomIdx = 0;
 }
 
+function createVRBlackout(text) {
+  const group = new Group();
+
+  const sphere = new Mesh(
+    new SphereGeometry(0.5, 16, 12),
+    new MeshBasicMaterial({ color: 0x0a0a1e, side: BackSide }),
+  );
+  group.add(sphere);
+
+  const w = 1024, h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 56px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, w / 2, h / 2);
+
+  const tex = new CanvasTexture(canvas);
+  const label = new Mesh(
+    new PlaneGeometry(0.5, 0.125),
+    new MeshBasicMaterial({ map: tex, transparent: true, side: DoubleSide }),
+  );
+  label.position.set(0, -0.05, -0.4);
+  group.add(label);
+
+  return { group, canvas, ctx, tex, label, sphere };
+}
+
+function updateVRBlackoutText(bo, text) {
+  const { canvas, ctx, tex } = bo;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 56px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+  tex.needsUpdate = true;
+}
+
+function disposeVRBlackout(bo) {
+  bo.sphere.geometry.dispose();
+  bo.sphere.material.dispose();
+  bo.label.geometry.dispose();
+  bo.label.material.map.dispose();
+  bo.label.material.dispose();
+}
+
+export { VR_DOLLY_Y };
+
 export async function transitionToRoom(targetRoomId, targetPos) {
-  const overlay = document.getElementById('loading-overlay');
-  const status = document.getElementById('loading-status');
-  const bar = document.getElementById('loading-bar');
+  const inVR = state.renderer?.xr?.isPresenting;
 
   const roomCfg = state.rooms[targetRoomId];
   const roomLabel = roomCfg?.label || 'room';
 
-  overlay.classList.remove('fade-out', 'assets-phase');
-  overlay.style.display = 'flex';
-  overlay.style.opacity = '1';
-  status.textContent = `Entering ${roomLabel}\u2026`;
-  bar.style.width = '50%';
+  let vrBlackout = null;
 
-  await new Promise((r) => setTimeout(r, 400));
+  if (inVR) {
+    vrBlackout = createVRBlackout(`Entering ${roomLabel}\u2026`);
+    state.camera.add(vrBlackout.group);
+  } else {
+    const overlay = document.getElementById('loading-overlay');
+    const status = document.getElementById('loading-status');
+    const bar = document.getElementById('loading-bar');
+    overlay.classList.remove('fade-out', 'assets-phase');
+    overlay.style.display = 'flex';
+    overlay.style.opacity = '1';
+    status.textContent = `Entering ${roomLabel}\u2026`;
+    bar.style.width = '30%';
+  }
+
+  await new Promise((r) => setTimeout(r, 500));
 
   const currentRoom = state.activeRoom;
   if (currentRoom) disposeRoom(currentRoom);
@@ -92,20 +166,26 @@ export async function transitionToRoom(targetRoomId, targetPos) {
   resetVideoLoadPromises();
   loadRoom(targetRoomId);
 
-  bar.style.width = '80%';
+  if (!inVR) {
+    document.getElementById('loading-bar').style.width = '70%';
+  }
 
   await allVideosReady();
 
-  bar.style.width = '100%';
-  status.textContent = 'Loading assets\u2026';
-  overlay.classList.add('assets-phase');
+  if (inVR) {
+    updateVRBlackoutText(vrBlackout, 'Loading room assets\u2026');
+  } else {
+    const bar = document.getElementById('loading-bar');
+    const status = document.getElementById('loading-status');
+    bar.style.width = '100%';
+    status.textContent = 'Loading room assets\u2026';
+  }
 
   if (state.renderer) state.renderer.compile(state.scene, state.camera);
 
   if (targetPos) {
-    const inVR = state.renderer?.xr?.isPresenting;
     if (inVR) {
-      state.dolly.position.set(targetPos.x, 0.5, targetPos.z);
+      state.dolly.position.set(targetPos.x, VR_DOLLY_Y, targetPos.z);
     } else {
       const { camera, controls } = state;
       camera.position.set(targetPos.x, targetPos.y, targetPos.z);
@@ -116,8 +196,14 @@ export async function transitionToRoom(targetRoomId, targetPos) {
 
   detectRoom(targetPos);
 
-  await new Promise((r) => setTimeout(r, 2500));
+  await new Promise((r) => setTimeout(r, inVR ? 4000 : 2000));
 
-  overlay.classList.add('fade-out');
-  setTimeout(() => { overlay.style.display = 'none'; }, 700);
+  if (inVR) {
+    state.camera.remove(vrBlackout.group);
+    disposeVRBlackout(vrBlackout);
+  } else {
+    const overlay = document.getElementById('loading-overlay');
+    overlay.classList.add('fade-out');
+    setTimeout(() => { overlay.style.display = 'none'; }, 700);
+  }
 }

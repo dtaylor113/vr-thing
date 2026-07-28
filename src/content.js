@@ -421,7 +421,6 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
   if (!thumbSrc) thumbSrc = '/images/thumbnails/' + filename + '.jpg';
 
   const vid = document.createElement('video');
-  vid.src = src;
   vid.crossOrigin = 'anonymous';
   vid.loop = true;
   vid.playsInline = true;
@@ -437,9 +436,10 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
   state.allVideos.push(entry);
 
   const play = () => {
-    if (vid.error || vid.readyState === 0) vid.load();
     vid.preload = 'auto';
-    vid.play().catch((e) => console.warn('Video play failed:', src, e));
+    vid.play().catch((e) => {
+      if (e.name !== 'AbortError') console.warn('Video play failed:', src, e);
+    });
     entry.playing = true;
     if (entry._switchToVideo) entry._switchToVideo();
   };
@@ -487,8 +487,11 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
   const thumbTex = new TextureLoader().load(thumbSrc);
   thumbTex.colorSpace = SRGBColorSpace;
 
+  const _savedRid = currentRoomId;
   const ready = new Promise((resolve) => {
     vid.addEventListener('loadedmetadata', () => {
+      if (_savedRid && state.activeRoom !== _savedRid) { resolve(); return; }
+      withRoomId(_savedRid, () => {
       metadataLoaded = true;
       const vw = vid.videoWidth || 640;
       const vh = vid.videoHeight || 480;
@@ -531,7 +534,6 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
       nameplate.position.set(0, -(h / 2) - 0.2, 0.05);
       group.add(nameplate);
 
-      // Semi-transparent play triangle overlay
       const triSize = Math.min(displayWidth, h) * 0.3;
       const triShape = new Shape();
       triShape.moveTo(-triSize * 0.4, -triSize * 0.5);
@@ -549,6 +551,7 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
       const frameExtra = keepActiveFrame ? { keepActiveFrame: true } : undefined;
       registerFrame(hitArea, border, h, displayWidth, pos, rotY, play, stop, isPlaying, undefined, frameExtra);
 
+      }); // withRoomId
       resolve();
       if (onProgressCallback) onProgressCallback();
     });
@@ -557,6 +560,7 @@ export function createVideoScreen(src, displayWidth, pos, rotY, { borderWidth, k
       if (!metadataLoaded) { resolve(); if (onProgressCallback) onProgressCallback(); }
     }, 10000);
   });
+  vid.src = src;
   videoLoadPromises.push(ready);
 
   let playOverlay = null;

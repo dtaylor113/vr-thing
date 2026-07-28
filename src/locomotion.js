@@ -192,8 +192,8 @@ export function createVRLegend() {
   });
   const mesh = new Mesh(geom, mat);
   mesh.renderOrder = 999;
-  mesh.position.set(0, 0.8, -0.4);
-  mesh.rotation.x = -0.45;
+  mesh.position.set(0, 0.55, -0.5);
+  mesh.rotation.x = -0.35;
   mesh.visible = false;
 
   state.dolly.add(mesh);

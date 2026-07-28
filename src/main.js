@@ -16,6 +16,7 @@ import { buildMainRoom } from './rooms/mainRoom.js';
 import { buildDadsHistoryRoom } from './rooms/dadsHistory.js';
 import { buildLaurasRoom } from './rooms/laurasRoom.js';
 import { setupEditMode } from './editMode.js';
+import { VR_DOLLY_Y } from './roomManager.js';
 
 // ── Renderer ──
 const renderer = new WebGLRenderer({ antialias: true });
@@ -125,7 +126,7 @@ allVideosReady().then(() => {
     info.textContent = 'Ready \u2013 click "Enter VR" on your headset!';
   }
 
-  loadingStatus.textContent = 'Loading other assets\u2026';
+  loadingStatus.textContent = 'Loading room assets\u2026';
   loadingBar.style.width = '100%';
   overlay.classList.add('assets-phase');
 
@@ -136,9 +137,8 @@ allVideosReady().then(() => {
     setTimeout(() => { overlay.style.display = 'none'; }, 700);
   }, 4000);
 
-  // Raise dolly when entering VR so user starts at a comfortable height
   renderer.xr.addEventListener('sessionstart', () => {
-    dolly.position.y = 0.5;
+    dolly.position.y = VR_DOLLY_Y;
   });
   renderer.xr.addEventListener('sessionend', () => {
     dolly.position.y = 0;

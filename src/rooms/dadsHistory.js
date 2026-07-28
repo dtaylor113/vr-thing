@@ -1,12 +1,19 @@
-import { Group, Vector3, TextureLoader, PlaneGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial, Mesh, SRGBColorSpace, CanvasTexture, SpotLight } from 'three';
+import { Group, Vector3, TextureLoader, PlaneGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial, Mesh, SRGBColorSpace, CanvasTexture, SpotLight, Shape, ShapeGeometry } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import jsmediatags from 'jsmediatags';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
 import { createFramedPhoto, createVideoScreen, createAnaglyphStereo, createStereoPair, createMuseumPlaque, createBorderFrame, createDynamicWall } from '../content.js';
-import { state, currentRoomId } from '../state.js';
+import { state, currentRoomId, setCurrentRoomId } from '../state.js';
 
 function tagRoom(obj) {
   if (currentRoomId) obj.userData.roomId = currentRoomId;
+}
+
+function withRoomId(savedId, fn) {
+  const prev = currentRoomId;
+  setCurrentRoomId(savedId);
+  fn();
+  setCurrentRoomId(prev);
 }
 
 
@@ -110,8 +117,22 @@ export function buildDadsHistoryRoom() {
   // Titans of Tennis cartoon on east wall, above desk
   const ewx = HIST_X + ROOM_W / 2 - 0.04;
   const titansPhotoPos = new Vector3(24.96, 2.70, -1.80);
-  createFramedPhoto("/images/dad/TitansOfTennisWhat'sTheScore.JPEG", 1.5, 0.72,
+  const titansPhotoGroup = createFramedPhoto("/images/dad/TitansOfTennisWhat'sTheScore.JPEG", 1.5, 0.72,
     titansPhotoPos, -Math.PI / 2, { hideNameplate: true, standoff: 2.2 });
+
+  const triSize = Math.min(1.5, 0.72) * 0.3;
+  const triShape = new Shape();
+  triShape.moveTo(-triSize * 0.4, -triSize * 0.5);
+  triShape.lineTo(-triSize * 0.4, triSize * 0.5);
+  triShape.lineTo(triSize * 0.6, 0);
+  triShape.closePath();
+  const titansPlayBtn = new Mesh(new ShapeGeometry(triShape), new MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.45,
+  }));
+  titansPlayBtn.position.z = 0.025;
+  titansPlayBtn.renderOrder = 1;
+  titansPlayBtn.raycast = () => {};
+  titansPhotoGroup.add(titansPlayBtn);
 
   // Popup video viewer for Titans of Tennis (positioned on wall below the cartoon)
   const titansVid = document.createElement('video');
@@ -163,6 +184,7 @@ export function buildDadsHistoryRoom() {
 
   function startTitansVideo() {
     titansGroup.visible = true;
+    titansPlayBtn.visible = false;
     titansVid.currentTime = 0;
     titansVid.play().catch((e) => {
       console.warn('Titans video play failed, retrying:', e);
@@ -176,6 +198,7 @@ export function buildDadsHistoryRoom() {
     titansVid.currentTime = 0;
     titansVideoEntry.playing = false;
     titansGroup.visible = false;
+    titansPlayBtn.visible = true;
   }
 
   const titansFrame = state.allFrameTargets[state.allFrameTargets.length - 1];
@@ -188,6 +211,7 @@ export function buildDadsHistoryRoom() {
 
   gltfLoader.load('/models/mahogany_table.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const table = gltf.scene;
     table.name = 'mahogany_table';
     table.scale.setScalar(0.18);
@@ -195,10 +219,12 @@ export function buildDadsHistoryRoom() {
     table.rotation.y = 1.55;
     tagRoom(table);
     state.scene.add(table);
+    });
   });
 
   gltfLoader.load('/models/AI_Dave.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const dave = gltf.scene;
     dave.name = 'AI_Dave';
     dave.scale.setScalar(0.5);
@@ -206,6 +232,7 @@ export function buildDadsHistoryRoom() {
     dave.rotation.y = -2.1;
     tagRoom(dave);
     state.scene.add(dave);
+    });
   });
 
   // --- Portfolio Viewer (pre-rendered page images) ---
@@ -432,6 +459,7 @@ export function buildDadsHistoryRoom() {
   // Retro PC model (visual only — interaction handled by dynamic wall)
   gltfLoader.load('/models/retro-pc.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const pc = gltf.scene;
     pc.name = 'retro_pc';
     pc.scale.setScalar(0.004806);
@@ -439,6 +467,7 @@ export function buildDadsHistoryRoom() {
     pc.rotation.y = pcRotY;
     tagRoom(pc);
     state.scene.add(pc);
+    });
   }, undefined, (err) => console.warn('Retro PC GLB load error:', err));
 
   const rid = currentRoomId;
@@ -528,6 +557,7 @@ export function buildDadsHistoryRoom() {
   // Wooden frame around Dave photo
   gltfLoader.load('/models/simple_wooden_picture_frame.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const frame = gltf.scene;
     frame.name = 'wooden_frame';
     frame.scale.setScalar(0.0266);
@@ -536,6 +566,7 @@ export function buildDadsHistoryRoom() {
     frame.rotation.z = Math.PI / 2;
     tagRoom(frame);
     state.scene.add(frame);
+    });
   }, undefined, (err) => console.warn('Frame GLB load error:', err));
 
   // 3D stereo art on west wall — top row (stereo pairs)
@@ -570,16 +601,19 @@ export function buildDadsHistoryRoom() {
   // Dave bust on marble pedestal (near east wall)
   gltfLoader.load('/models/pedestal.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const pedestal = gltf.scene;
     pedestal.name = 'dave_pedestal';
     pedestal.scale.setScalar(2.0);
     pedestal.position.set(16.49, 0, -4.20);
     tagRoom(pedestal);
     state.scene.add(pedestal);
+    });
   });
 
   gltfLoader.load('/models/DaveBust.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const bust = gltf.scene;
     bust.name = 'DaveBust';
     bust.scale.setScalar(0.605);
@@ -587,11 +621,13 @@ export function buildDadsHistoryRoom() {
     bust.rotation.y = 0.75;
     tagRoom(bust);
     state.scene.add(bust);
+    });
   }, undefined, (err) => console.warn('DaveBust GLB load error:', err));
 
   // Stereo system on the mahogany table
   gltfLoader.load('/models/stereo_system.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
     const stereo = gltf.scene;
     stereo.name = 'stereo_system';
     stereo.scale.setScalar(3.0);
@@ -628,6 +664,7 @@ export function buildDadsHistoryRoom() {
 
     state._stereoHit = stereoHit;
     state._stereoRingMat = glowProxy;
+    });
   }, undefined, (err) => console.warn('Stereo GLB load error:', err));
 
   // Music playlist (shuffled)

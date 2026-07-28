@@ -117,16 +117,12 @@ Manages room lifecycle: loading, disposal, and transitions.
 
 **`loadRoom(roomId)`** -- Sets `currentRoomId` context, calls the room's `build()` function (which tags all created objects), updates `state.activeRoom`. Resets `currentRoomIdx` to 0 since only one room's bounds exist at a time.
 
-**`transitionToRoom(targetRoomId, targetPos)`** -- Async door transition:
-1. Shows the loading overlay ("Entering [Room Name]...")
-2. Waits 400ms for fade-in
-3. Disposes current room
-4. Resets video load promises, builds target room
-5. Waits for all new video metadata to load
-6. Calls `renderer.compile()` to force GPU shader/texture uploads
-7. Teleports the player to the door's target position
-8. Waits ~2.5s for GPU to settle
-9. Fades out the overlay
+**`transitionToRoom(targetRoomId, targetPos)`** -- Async door transition with separate VR and desktop paths:
+- **VR mode**: Creates a `createVRBlackout()` -- an inverted black `SphereGeometry` (radius 4, `BackSide`) centered at head height on the dolly that fully occludes the scene. A `DoubleSide` text label inside the sphere shows "Entering [Room Name]..." then "Loading room assets...". Disposed after the transition completes.
+- **Desktop mode**: Uses the HTML `#loading-overlay` element (fully opaque during transition).
+- Both paths: dispose current room → reset video promises → build target room → wait for video metadata → `renderer.compile()` for GPU uploads → teleport player (using `VR_DOLLY_Y` constant for VR height) → hold ~2s → remove blackout/overlay.
+
+**`VR_DOLLY_Y`** (exported constant, `0.7`) -- Standardized VR dolly Y position used across all VR teleports (door, frame, floor) to maintain consistent standing eye height.
 
 ### main.js (~180 lines)
 
@@ -147,7 +143,7 @@ Exports constants `ROOM_W` (10), `ROOM_D` (10), `ROOM_H` (4).
 
 **`createRoom(origin, wallDefs, colors, textures)`** -- Builds floor, ceiling, walls, lighting, and wall title labels at any position. `wallDefs` array: `{ label, x, z, w, ry }` with absolute world coordinates. Optional `colors` for per-room floor/wall/ceiling color theming. Optional `textures` for tileable wall/floor/ceiling textures with repeat settings. Automatically registers AABB in `state.roomBounds`. Returns `{ floor }`.
 
-**`createDoor(label, pos, rotY, teleportTarget, targetRoomId)`** -- Door Group (brown panel, dark wood frame, gold handle, text label above, hover spotlight). `targetRoomId` specifies which room to lazy-load when clicked (triggers `transitionToRoom`). Auto-registered in `state.doorTargets`.
+**`createDoor(label, pos, rotY, teleportTarget, targetRoomId)`** -- Door Group (brown panel, dark wood frame, gold handle, engraved brass nameplate, hover spotlight). The nameplate is a canvas-rendered brass plate with metallic gradient, inner border, corner screws, and engraved bold Palatino serif text. Uses `DoubleSide` material with `polygonOffset` for proper depth rendering on the door surface. `targetRoomId` specifies which room to lazy-load when clicked (triggers `transitionToRoom`). Auto-registered in `state.doorTargets`.
 
 **`createExitButton(pos, rotY)`** -- Red EXIT VR button, VR-only visibility. Auto-registered in `state.allExitBtns`.
 
@@ -216,7 +212,7 @@ The largest module. All content factory functions that create interactive 3D obj
 
 **`detectRoom(pos)`** -- Determines which room index a position belongs to. Updates `state.currentRoomIdx`.
 
-**`createVRLegend()`** -- In-VR floating panel showing "Look to aim, Left Stick: Move, Right Stick: Up/Down, Trigger: Select".
+**`createVRLegend()`** -- In-VR floating panel showing "Look to aim, Left Stick: Move, Right Stick: Up/Down, Trigger: Select". Attached to the dolly (not the camera) at waist height so it stays fixed in space and is visible when the user looks down, rather than moving with head rotation.
 
 ### editMode.js (~380 lines)
 
@@ -319,7 +315,7 @@ Only one room is in the scene at a time. Rooms are placed at different x offsets
 Each room registers an AABB in `state.roomBounds` when created. `state.currentRoomIdx` tracks which room the user is in (updated by `detectRoom()` after door teleports). `clampToRoom()` constrains x/y/z to the current room's bounds. Applied after WASD movement, controller locomotion, OrbitControls orbit/pan, and teleportation.
 
 ### Click-to-Play Frames
-Clicking any frame teleports the user eye-level in front of it. If the frame has media (video or audio narration), it auto-plays. Clicking a different frame stops the current media and switches. Clicking the same playing frame stops playback. The active frame is tracked via `state.activeFrame`.
+Clicking any frame teleports the user eye-level in front of it. If the frame has media (video or audio narration), it auto-plays. Clicking a different frame stops the current media and switches. Clicking the same playing frame stops playback. The active frame is tracked via `state.activeFrame`. In VR, the dolly Y is adjusted based on the frame's height (`max(VR_DOLLY_Y, frameY - 1.5)`) so the user's eyes are level with high-mounted frames.
 
 ### Frame Hover Effects
 Frame borders glow blue (`emissiveIntensity`) when hovered by VR gaze or desktop mouse. Doors get a spotlight on hover. Desktop cursor changes to pointer on interactive elements.
@@ -381,7 +377,8 @@ Cancel reverts all modifications in the current session. The modified object cou
 - Gaze-based interaction replaces controller ray pointing
 - Videos use `preload="metadata"` initially (to avoid network congestion), switching to `preload="auto"` only when actively playing
 - The loading overlay with progress bar ensures all video metadata is loaded before entering VR
-- The same overlay is reused for room transitions (semi-transparent, shows "Entering [Room Name]..." with progress)
+- Room transitions use a 3D blackout sphere in VR (HTML overlay isn't visible in VR) and the HTML overlay for desktop
+- `VR_DOLLY_Y` (0.7) is used consistently across all VR teleports to maintain proper standing eye height
 
 ## Desktop / Mobile Notes
 
