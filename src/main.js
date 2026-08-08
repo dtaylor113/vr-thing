@@ -9,7 +9,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { state, setCurrentRoomId } from './state.js';
-import { setupLocomotion, handleControllerLocomotion, handleDesktopLocomotion, clampToRoom, createVRLegend } from './locomotion.js';
+import { setupLocomotion, handleControllerLocomotion, handleDesktopLocomotion, clampToRoom } from './locomotion.js';
 import { setupInteraction, updateHoverEffects } from './interaction.js';
 import { allVideosReady, onVideoLoadProgress, clearVideoLoadProgress } from './content.js';
 import { buildMainRoom } from './rooms/mainRoom.js';
@@ -65,8 +65,6 @@ const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
 // ── Edit mode (desktop only) ──
 if (!isMobile) setupEditMode();
 
-// ── VR controller legend ──
-const vrLegend = createVRLegend();
 
 // ── Desktop controls ──
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -163,7 +161,6 @@ renderer.setAnimationLoop(() => {
 
   const inVR = renderer.xr.isPresenting;
   for (const eb of state.allExitBtns) eb.visible = inVR;
-  if (vrLegend) vrLegend.visible = inVR;
   if (state._anaglyphUpdaters) for (const fn of state._anaglyphUpdaters) fn();
 
   if (inVR) {

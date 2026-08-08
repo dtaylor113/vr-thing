@@ -125,8 +125,8 @@ export function buildLaurasRoom() {
     ],
   );
   coin.name = 'tribute_medallion';
-  coin.position.set(-23.4011, 1.4407, 3.1536);
-  coin.rotation.set(0.3548, 0.6714, 1.5836);
+  coin.position.set(-23.2926, 1.4407, 3.1536);
+  coin.rotation.set(-3.0291, -0.6786, 1.3216);
   tagRoom(coin);
   state.scene.add(coin);
 
