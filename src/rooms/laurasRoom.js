@@ -1,7 +1,7 @@
 import { Vector3, Group, CylinderGeometry, MeshStandardMaterial, MeshBasicMaterial, Mesh, PlaneGeometry, TextureLoader, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
-import { createVideoScreen, createFramedPhoto, createDynamicWall, createMuseumPlaque, makeTextTexture, createSlideshow } from '../content.js';
+import { createVideoScreen, createFramedPhoto, createDynamicWall, createMuseumPlaque, makeTextTexture, createSlideshow, createMusicPlayer } from '../content.js';
 import { state, currentRoomId, setCurrentRoomId } from '../state.js';
 
 function tagRoom(obj) {
@@ -104,8 +104,8 @@ export function buildLaurasRoom() {
     withRoomId(rid, () => {
     const table = gltf.scene;
     table.name = 'laura_table';
-    table.scale.set(0.1541, 0.4350, 0.1387);
-    table.position.set(-16.7329, 0.05, -3.6313);
+    table.scale.set(0.1541, 0.435, 0.1387);
+    table.position.set(-23.2716, 0.05, 3.0762);
     table.rotation.y = 0.05;
     tagRoom(table);
     state.scene.add(table);
@@ -125,8 +125,8 @@ export function buildLaurasRoom() {
     ],
   );
   coin.name = 'tribute_medallion';
-  coin.position.set(-16.8871, 1.44, -3.44);
-  coin.rotation.set(-0.0813, 0.6714, 1.5836);
+  coin.position.set(-23.4011, 1.4407, 3.1536);
+  coin.rotation.set(0.3548, 0.6714, 1.5836);
   tagRoom(coin);
   state.scene.add(coin);
 
@@ -282,10 +282,10 @@ export function buildLaurasRoom() {
   let ohdToggle = null;
 
   const awardsToggle = createDynamicWall({
-    triggerHitPos: new Vector3(-16.8871, 0.75, -3.6313),
+    triggerHitPos: new Vector3(-23.2716, 0.75, 3.0762),
     triggerHitSize: new Vector3(0.8, 1.5, 0.8),
-    triggerSpotPos: new Vector3(-16.8871, 3.0, -3.6313),
-    triggerSpotTarget: new Vector3(-16.8871, 1.0, -3.6313),
+    triggerSpotPos: new Vector3(-23.2716, 3.0, 3.0762),
+    triggerSpotTarget: new Vector3(-23.2716, 1.0, 3.0762),
     title: '',
     titlePos: new Vector3(LAURA_X, 3.6, bz),
     titleRotY: 0,
@@ -471,6 +471,57 @@ export function buildLaurasRoom() {
     new Vector3(wx, 1.0, 2.8), wRotY);
   createFramedPhoto('/images/Laura/LauraGypsy.jpg', 0.9, 1.2,
     new Vector3(wx, 1.0, 4.2), wRotY);
+
+  // --- Laura cutout on east wall, NE corner (cut-off right side hidden by corner) ---
+  const lauraTex = new TextureLoader().load('/images/Laura/LauraTransparentWrecords.png');
+  lauraTex.colorSpace = SRGBColorSpace;
+  const cutoutH = 1.4, cutoutW = cutoutH * 0.456;
+  const lauraCutout = new Mesh(
+    new PlaneGeometry(cutoutW, cutoutH),
+    new MeshBasicMaterial({ map: lauraTex, transparent: true, side: 2 }),
+  );
+  lauraCutout.name = 'laura_cutout';
+  lauraCutout.position.set(-15.0242, 0.9526, -4.5732);
+  lauraCutout.rotation.y = eRotY;
+  lauraCutout.scale.setScalar(1.3627);
+  tagRoom(lauraCutout);
+  state.scene.add(lauraCutout);
+
+  // --- Coffee table near east wall, NE corner ---
+  gltfLoader.load('/models/simple_wooden_coffee_table.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
+    const table = gltf.scene;
+    table.name = 'laura_coffee_table';
+    table.scale.setScalar(1.5582);
+    table.position.set(-15.3997, 0, -3.6443);
+    table.rotation.y = -Math.PI / 2;
+    tagRoom(table);
+    state.scene.add(table);
+    });
+  });
+
+  // --- Record player music ---
+  createMusicPlayer({
+    playlist: [
+      '/audio/Laura/music/23 - Build Me Up Buttercup (Stereo).mp3',
+      '/audio/Laura/music/02 - Copacabana (At the Copa) (Long Version).mp3',
+      '/audio/Laura/music/03 - Looks Like We Made It.mp3',
+      '/audio/Laura/music/11 - I Write the Songs (Single Edit).mp3',
+    ],
+    modelPath: '/models/vinyl_record_player.glb',
+    modelPos: new Vector3(-15.4399, 0.5023, -3.6226),
+    modelScale: 0.2824,
+    modelRot: new Vector3(-Math.PI, -1.4972, -Math.PI),
+    hitBoxSize: new Vector3(1.2, 0.5, 1.2),
+    displayPos: new Vector3(-15.04, 1.7972, -3.6493),
+    displayRotY: eRotY,
+    displayScale: 1.0,
+    skipBtnPos: new Vector3(-15.04, 1.806, -2.9989),
+    skipBtnRotY: eRotY,
+    skipBtnScale: 1.0,
+    label: 'RECORD PLAYER',
+  });
 
   createExitButton(new Vector3(LAURA_X + 3.5, 2.8, ROOM_D / 2 - 0.15), Math.PI);
 

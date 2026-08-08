@@ -15,6 +15,8 @@ import {
   Shape,
   ShapeGeometry,
 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import jsmediatags from 'jsmediatags';
 import { state, currentRoomId, setCurrentRoomId } from './state.js';
 
 function tagRoom(obj) {
@@ -1060,3 +1062,323 @@ export function createSlideshow(imagePaths, displayWidth, pos, rotY, { interval 
   return group;
 }
 
+export function createMusicPlayer({
+  playlist,
+  modelPath,
+  modelPos,
+  modelScale = 1.0,
+  modelRotY = 0,
+  modelRot = null,
+  hitBoxSize = new Vector3(1.2, 0.5, 1.2),
+  displayPos,
+  displayRotY = 0,
+  displayScale = 1.0,
+  skipBtnPos,
+  skipBtnRotY = 0,
+  skipBtnScale = 1.0,
+  label = 'MUSIC',
+}) {
+  const rid = currentRoomId;
+  const gltfLoader = new GLTFLoader();
+
+  let modelHit = null;
+  let modelGlow = null;
+
+  gltfLoader.load(modelPath, (gltf) => {
+    if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
+    const model = gltf.scene;
+    model.name = 'musicplayer_model:' + label.toLowerCase().replace(/\s+/g, '_');
+    model.scale.setScalar(modelScale);
+    model.position.copy(modelPos);
+    if (modelRot) { model.rotation.set(modelRot.x, modelRot.y, modelRot.z); }
+    else { model.rotation.y = modelRotY; }
+    tagRoom(model);
+    state.scene.add(model);
+
+    modelHit = new Mesh(
+      new BoxGeometry(hitBoxSize.x, hitBoxSize.y, hitBoxSize.z),
+      new MeshBasicMaterial({ visible: false }),
+    );
+    modelHit.position.copy(model.position);
+    modelHit.position.y += hitBoxSize.y / 2;
+    tagRoom(modelHit);
+    state.scene.add(modelHit);
+
+    const hoverSpot = new SpotLight(0xeeeeff, 0, 0, Math.PI / 12, 0.7, 0);
+    hoverSpot.position.set(model.position.x, model.position.y + 2.5, model.position.z);
+    hoverSpot.target = model;
+    tagRoom(hoverSpot);
+    state.scene.add(hoverSpot);
+    state.scene.add(hoverSpot.target);
+
+    modelGlow = { _ei: 0 };
+    Object.defineProperty(modelGlow, 'emissiveIntensity', {
+      get() { return this._ei; },
+      set(v) { this._ei = v; hoverSpot.intensity = v * 30; },
+    });
+    });
+  }, undefined, (err) => console.warn(`Music player GLB load error (${label}):`, err));
+
+  function shuffleArray(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  let shuffled = shuffleArray(playlist);
+  let trackIdx = 0;
+  const audio = new Audio();
+  audio.preload = 'none';
+  state.allVideos.push({ vid: audio, playing: false, roomId: rid });
+
+  const artCanvas = document.createElement('canvas');
+  artCanvas.width = 512;
+  artCanvas.height = 512;
+  const artCtx = artCanvas.getContext('2d');
+  artCtx.fillStyle = '#222';
+  artCtx.fillRect(0, 0, 512, 512);
+  const artTex = new CanvasTexture(artCanvas);
+
+  let currentAlbumArt = null;
+  let currentArtist = '';
+
+  function filenameToTitle(src) {
+    let name = src.split('/').pop().replace(/\.\w+$/, '');
+    name = name.replace(/^\d+\s*[-.]?\s*/, '');
+    name = name.replace(/^Billy Joel - The Stranger - \d+\.\s*/, '');
+    return name;
+  }
+
+  function drawNowPlaying(title, albumArtImg) {
+    artCtx.fillStyle = '#1a1a2e';
+    artCtx.fillRect(0, 0, 512, 512);
+
+    if (albumArtImg) {
+      const artSize = 380;
+      artCtx.drawImage(albumArtImg, (512 - artSize) / 2, 4, artSize, artSize);
+
+      artCtx.fillStyle = '#ffd700';
+      artCtx.font = 'bold 22px serif';
+      artCtx.textAlign = 'center';
+      artCtx.fillText('\u266A NOW PLAYING \u266A', 256, 408);
+
+      artCtx.fillStyle = '#ffffff';
+      artCtx.font = 'bold 20px sans-serif';
+      let line = '', y = 435;
+      for (const word of title.split(' ')) {
+        const test = line + word + ' ';
+        if (artCtx.measureText(test).width > 440 && line) {
+          artCtx.fillText(line.trim(), 256, y); line = word + ' '; y += 24;
+        } else { line = test; }
+      }
+      artCtx.fillText(line.trim(), 256, y);
+
+      if (currentArtist) {
+        artCtx.fillStyle = '#aaaacc';
+        artCtx.font = 'italic 18px sans-serif';
+        artCtx.fillText(currentArtist, 256, y + 24);
+      }
+    } else {
+      artCtx.fillStyle = '#ffd700';
+      artCtx.font = 'bold 36px serif';
+      artCtx.textAlign = 'center';
+      artCtx.fillText('\u266A NOW PLAYING \u266A', 256, 60);
+
+      artCtx.fillStyle = '#ffffff';
+      artCtx.font = '28px sans-serif';
+      let line = '', y = 220;
+      for (const word of title.split(' ')) {
+        const test = line + word + ' ';
+        if (artCtx.measureText(test).width > 440 && line) {
+          artCtx.fillText(line.trim(), 256, y); line = word + ' '; y += 36;
+        } else { line = test; }
+      }
+      artCtx.fillText(line.trim(), 256, y);
+
+      artCtx.fillStyle = '#ffd700';
+      artCtx.font = '120px serif';
+      artCtx.fillText('\u266B', 256, 430);
+    }
+    artTex.needsUpdate = true;
+  }
+
+  function drawStopped() {
+    artCtx.fillStyle = '#1a1a2e';
+    artCtx.fillRect(0, 0, 512, 512);
+    artCtx.fillStyle = '#666';
+    artCtx.font = 'bold 32px sans-serif';
+    artCtx.textAlign = 'center';
+    artCtx.fillText(label, 256, 220);
+    artCtx.fillText('Click to Play / Stop', 256, 270);
+    artCtx.fillText('\u23ED to Skip', 256, 320);
+    artTex.needsUpdate = true;
+  }
+
+  function extractAlbumArt(url) {
+    fetch(url)
+      .then((res) => res.arrayBuffer())
+      .then((buf) => {
+        jsmediatags.read(new Blob([buf]), {
+          onSuccess(tag) {
+            currentArtist = tag.tags.artist || tag.tags.TPE1?.data || '';
+            const picture = tag.tags.picture;
+            if (picture) {
+              const bytes = new Uint8Array(picture.data);
+              const blob = new Blob([bytes], { type: picture.format });
+              const artUrl = URL.createObjectURL(blob);
+              const img = new Image();
+              img.onload = () => {
+                currentAlbumArt = img;
+                drawNowPlaying(filenameToTitle(shuffled[trackIdx]), img);
+                URL.revokeObjectURL(artUrl);
+              };
+              img.src = artUrl;
+            } else {
+              currentAlbumArt = null;
+              drawNowPlaying(filenameToTitle(shuffled[trackIdx]), null);
+            }
+          },
+          onError() { currentAlbumArt = null; },
+        });
+      })
+      .catch(() => { currentAlbumArt = null; });
+  }
+
+  function loadTrack(idx) {
+    trackIdx = idx;
+    audio.src = shuffled[trackIdx];
+    audio.load();
+    currentAlbumArt = null;
+    currentArtist = '';
+  }
+
+  function playTrack() {
+    if (!audio.src) loadTrack(trackIdx);
+    extractAlbumArt(shuffled[trackIdx]);
+    drawNowPlaying(filenameToTitle(shuffled[trackIdx]), currentAlbumArt);
+    audio.play().catch((e) => console.warn(`${label} play failed:`, e));
+  }
+
+  let stopped = true;
+
+  function nextTrack() {
+    if (stopped) return;
+    trackIdx++;
+    if (trackIdx >= shuffled.length) {
+      shuffled = shuffleArray(playlist);
+      trackIdx = 0;
+    }
+    loadTrack(trackIdx);
+    playTrack();
+  }
+
+  audio.addEventListener('ended', nextTrack);
+  audio.addEventListener('error', () => {
+    if (stopped) return;
+    console.warn(`${label} track error, skipping:`, shuffled[trackIdx]);
+    nextTrack();
+  });
+  const artMesh = new Mesh(
+    new PlaneGeometry(0.8, 0.8),
+    new MeshBasicMaterial({ map: artTex }),
+  );
+  artMesh.name = 'musicplayer_display:' + label.toLowerCase().replace(/\s+/g, '_');
+  artMesh.position.copy(displayPos);
+  artMesh.rotation.y = displayRotY;
+  artMesh.scale.setScalar(displayScale);
+  artMesh.visible = false;
+  tagRoom(artMesh);
+  state.scene.add(artMesh);
+
+  const skipCanvas = document.createElement('canvas');
+  skipCanvas.width = 128;
+  skipCanvas.height = 128;
+  const skipCtx = skipCanvas.getContext('2d');
+  skipCtx.fillStyle = '#333';
+  skipCtx.fillRect(0, 0, 128, 128);
+  skipCtx.fillStyle = '#ffd700';
+  skipCtx.font = 'bold 60px sans-serif';
+  skipCtx.textAlign = 'center';
+  skipCtx.textBaseline = 'middle';
+  skipCtx.fillText('\u23ED', 64, 64);
+  const skipTex = new CanvasTexture(skipCanvas);
+  const skipBtn = new Mesh(
+    new PlaneGeometry(0.3, 0.3),
+    new MeshBasicMaterial({ map: skipTex }),
+  );
+  skipBtn.name = 'musicplayer_skip:' + label.toLowerCase().replace(/\s+/g, '_');
+  skipBtn.position.copy(skipBtnPos);
+  skipBtn.rotation.y = skipBtnRotY;
+  skipBtn.scale.setScalar(skipBtnScale);
+  skipBtn.visible = false;
+  tagRoom(skipBtn);
+  state.scene.add(skipBtn);
+
+  function startPlaying() {
+    stopped = false;
+    shuffled = shuffleArray(playlist);
+    trackIdx = 0;
+    loadTrack(0);
+    playTrack();
+    artMesh.visible = true;
+    skipBtn.visible = true;
+  }
+  function stopPlaying() {
+    stopped = true;
+    audio.pause();
+    audio.currentTime = 0;
+    audio.src = '';
+    artMesh.visible = false;
+    skipBtn.visible = false;
+  }
+  const isPlaying = () => !audio.paused && !audio.ended;
+
+  const waitForModel = setInterval(() => {
+    if (state.activeRoom !== rid) { clearInterval(waitForModel); return; }
+    if (modelHit) {
+      clearInterval(waitForModel);
+      state.allFrameTargets.push({
+        mesh: modelHit,
+        borderMat: modelGlow,
+        target: null,
+        contentPos: null,
+        keepActiveFrame: true,
+        play: startPlaying,
+        stop: stopPlaying,
+        isPlaying,
+        roomId: rid,
+      });
+    }
+  }, 100);
+
+  const displayFrame = {
+    mesh: artMesh,
+    borderMat: null,
+    target: null,
+    contentPos: null,
+    keepActiveFrame: true,
+    play: startPlaying,
+    stop: stopPlaying,
+    isPlaying,
+    roomId: rid,
+  };
+  state.allFrameTargets.push(displayFrame);
+
+  state.allFrameTargets.push({
+    mesh: skipBtn,
+    borderMat: null,
+    target: null,
+    contentPos: null,
+    isSubControl: true,
+    play: () => { nextTrack(); state.activeFrame = displayFrame; },
+    stop: () => {},
+    isPlaying,
+    roomId: rid,
+  });
+
+  return { startPlaying, stopPlaying, isPlaying, nextTrack };
+}

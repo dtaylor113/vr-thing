@@ -63,7 +63,6 @@ export function disposeRoom(roomId) {
   state.roomBounds = state.roomBounds.filter((b) => b.roomId !== roomId);
 
   if (state._anaglyphUpdaters) state._anaglyphUpdaters = [];
-  if (state._stereoHit) { state._stereoHit = null; state._stereoRingMat = null; }
 
   const roomCfg = state.rooms[roomId];
   if (roomCfg) roomCfg.loaded = false;

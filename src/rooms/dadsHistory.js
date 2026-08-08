@@ -1,8 +1,7 @@
-import { Group, Vector3, TextureLoader, PlaneGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial, Mesh, SRGBColorSpace, CanvasTexture, SpotLight, Shape, ShapeGeometry } from 'three';
+import { Group, Vector3, TextureLoader, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial, Mesh, SRGBColorSpace, CanvasTexture, Shape, ShapeGeometry } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import jsmediatags from 'jsmediatags';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
-import { createFramedPhoto, createVideoScreen, createAnaglyphStereo, createStereoPair, createMuseumPlaque, createBorderFrame, createDynamicWall } from '../content.js';
+import { createFramedPhoto, createVideoScreen, createAnaglyphStereo, createStereoPair, createMuseumPlaque, createBorderFrame, createDynamicWall, createMusicPlayer } from '../content.js';
 import { state, currentRoomId, setCurrentRoomId } from '../state.js';
 
 function tagRoom(obj) {
@@ -624,341 +623,33 @@ export function buildDadsHistoryRoom() {
     });
   }, undefined, (err) => console.warn('DaveBust GLB load error:', err));
 
-  // Stereo system on the mahogany table
-  gltfLoader.load('/models/stereo_system.glb', (gltf) => {
-    if (state.activeRoom !== rid) return;
-    withRoomId(rid, () => {
-    const stereo = gltf.scene;
-    stereo.name = 'stereo_system';
-    stereo.scale.setScalar(3.0);
-    stereo.position.set(23.98, 1.15, -2.28);
-    stereo.rotation.y = -1.58;
-    tagRoom(stereo);
-    state.scene.add(stereo);
-
-    const stereoHit = new Mesh(
-      new BoxGeometry(1.6, 0.6, 1.6),
-      new MeshBasicMaterial({ visible: false }),
-    );
-    stereoHit.position.copy(stereo.position);
-    stereoHit.position.y += 0.2;
-    stereoHit.rotation.y = stereo.rotation.y;
-    tagRoom(stereoHit);
-    state.scene.add(stereoHit);
-
-    const hoverSpot = new SpotLight(0xeeeeff, 0, 0, Math.PI / 12, 0.7, 0);
-    hoverSpot.position.set(stereo.position.x, stereo.position.y + 2.5, stereo.position.z);
-    hoverSpot.target = stereo;
-    tagRoom(hoverSpot);
-    state.scene.add(hoverSpot);
-    state.scene.add(hoverSpot.target);
-
-    const glowProxy = { _ei: 0 };
-    Object.defineProperty(glowProxy, 'emissiveIntensity', {
-      get() { return this._ei; },
-      set(v) {
-        this._ei = v;
-        hoverSpot.intensity = v * 30;
-      },
-    });
-
-    state._stereoHit = stereoHit;
-    state._stereoRingMat = glowProxy;
-    });
-  }, undefined, (err) => console.warn('Stereo GLB load error:', err));
-
-  // Music playlist (shuffled)
-  const playlist = [
-    '/audio/dad/music/05 - A Lifetime.mp3',
-    '/audio/dad/music/05 New York State of Mind.mp3',
-    '/audio/dad/music/05 Vienna.mp3',
-    '/audio/dad/music/06 - Recognize.mp3',
-    '/audio/dad/music/13 - Your Song.mp3',
-    "/audio/dad/music/13 You're Only Human (Second Wind).mp3",
-    '/audio/dad/music/Against The Wind.mp3',
-    '/audio/dad/music/Billy Joel - The Stranger - 09. Everybody Has A Dream - The Stranger (Reprise).mp3',
-    "/audio/dad/music/You'll Accomp'ny Me.mp3",
-    '/audio/dad/music/11 - Seasons in the Sun.mp3',
-    '/audio/dad/music/03 - Fire and Rain.mp3',
-    '/audio/dad/music/03 - Your Smiling Face - Taylor, James.mp3',
-  ];
-
-  function shuffleArray(arr) {
-    const a = [...arr];
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-
-  let shuffled = shuffleArray(playlist);
-  let trackIdx = 0;
-  const stereoAudio = new Audio();
-  stereoAudio.preload = 'none';
-
-  state.allVideos.push({ vid: stereoAudio, playing: false, roomId: rid });
-
-  const artCanvas = document.createElement('canvas');
-  artCanvas.width = 512;
-  artCanvas.height = 512;
-  const artCtx = artCanvas.getContext('2d');
-  artCtx.fillStyle = '#222';
-  artCtx.fillRect(0, 0, 512, 512);
-  const artTex = new CanvasTexture(artCanvas);
-
-  function filenameToTitle(src) {
-    let name = src.split('/').pop().replace(/\.\w+$/, '');
-    name = name.replace(/^\d+\s*[-.]?\s*/, '');
-    name = name.replace(/^Billy Joel - The Stranger - \d+\.\s*/, '');
-    return name;
-  }
-
-  let currentArtist = '';
-
-  function drawNowPlaying(title, albumArtImg) {
-    artCtx.fillStyle = '#1a1a2e';
-    artCtx.fillRect(0, 0, 512, 512);
-
-    if (albumArtImg) {
-      const artSize = 280;
-      const artX = (512 - artSize) / 2;
-      const artY = 8;
-      artCtx.drawImage(albumArtImg, artX, artY, artSize, artSize);
-
-      artCtx.fillStyle = '#ffd700';
-      artCtx.font = 'bold 26px serif';
-      artCtx.textAlign = 'center';
-      artCtx.fillText('♪ NOW PLAYING ♪', 256, 318);
-
-      artCtx.fillStyle = '#ffffff';
-      artCtx.font = 'bold 22px sans-serif';
-      let y = 350;
-      const words = title.split(' ');
-      let line = '';
-      for (const word of words) {
-        const test = line + word + ' ';
-        if (artCtx.measureText(test).width > 440 && line) {
-          artCtx.fillText(line.trim(), 256, y);
-          line = word + ' ';
-          y += 28;
-        } else {
-          line = test;
-        }
-      }
-      artCtx.fillText(line.trim(), 256, y);
-
-      if (currentArtist) {
-        y += 30;
-        artCtx.fillStyle = '#aaaacc';
-        artCtx.font = 'italic 20px sans-serif';
-        artCtx.fillText(currentArtist, 256, y);
-      }
-    } else {
-      artCtx.fillStyle = '#ffd700';
-      artCtx.font = 'bold 36px serif';
-      artCtx.textAlign = 'center';
-      artCtx.fillText('♪ NOW PLAYING ♪', 256, 60);
-
-      artCtx.fillStyle = '#ffffff';
-      artCtx.font = '28px sans-serif';
-      const words = title.split(' ');
-      let line = '';
-      let y = 220;
-      for (const word of words) {
-        const test = line + word + ' ';
-        if (artCtx.measureText(test).width > 440 && line) {
-          artCtx.fillText(line.trim(), 256, y);
-          line = word + ' ';
-          y += 36;
-        } else {
-          line = test;
-        }
-      }
-      artCtx.fillText(line.trim(), 256, y);
-
-      artCtx.fillStyle = '#ffd700';
-      artCtx.font = '120px serif';
-      artCtx.fillText('♫', 256, 430);
-    }
-
-    artTex.needsUpdate = true;
-  }
-
-  function drawStopped() {
-    artCtx.fillStyle = '#1a1a2e';
-    artCtx.fillRect(0, 0, 512, 512);
-    artCtx.fillStyle = '#666';
-    artCtx.font = 'bold 32px sans-serif';
-    artCtx.textAlign = 'center';
-    artCtx.fillText('STEREO', 256, 220);
-    artCtx.fillText('Click to Play / Stop', 256, 270);
-    artCtx.fillText('⏭ to Skip', 256, 320);
-    artTex.needsUpdate = true;
-  }
-
-  let currentAlbumArt = null;
-
-  function extractAlbumArt(url) {
-    fetch(url)
-      .then((res) => res.arrayBuffer())
-      .then((buf) => {
-        jsmediatags.read(new Blob([buf]), {
-          onSuccess(tag) {
-            currentArtist = tag.tags.artist || tag.tags.TPE1?.data || '';
-            const picture = tag.tags.picture;
-            if (picture) {
-              const { data, format } = picture;
-              const bytes = new Uint8Array(data);
-              const blob = new Blob([bytes], { type: format });
-              const artUrl = URL.createObjectURL(blob);
-              const img = new Image();
-              img.onload = () => {
-                currentAlbumArt = img;
-                drawNowPlaying(filenameToTitle(shuffled[trackIdx]), img);
-                URL.revokeObjectURL(artUrl);
-              };
-              img.src = artUrl;
-            } else {
-              currentAlbumArt = null;
-              drawNowPlaying(filenameToTitle(shuffled[trackIdx]), null);
-            }
-          },
-          onError(error) {
-            console.warn('Album art extraction failed:', error);
-            currentAlbumArt = null;
-          },
-        });
-      })
-      .catch((err) => {
-        console.warn('Album art fetch failed:', err);
-        currentAlbumArt = null;
-      });
-  }
-
-  function loadTrack(idx) {
-    trackIdx = idx;
-    stereoAudio.src = shuffled[trackIdx];
-    stereoAudio.load();
-    currentAlbumArt = null;
-    currentArtist = '';
-  }
-
-  function playTrack() {
-    if (!stereoAudio.src) loadTrack(trackIdx);
-    extractAlbumArt(shuffled[trackIdx]);
-    drawNowPlaying(filenameToTitle(shuffled[trackIdx]), currentAlbumArt);
-    stereoAudio.play().catch((e) => console.warn('Stereo play failed:', e));
-  }
-
-  function nextTrack() {
-    trackIdx++;
-    if (trackIdx >= shuffled.length) {
-      shuffled = shuffleArray(playlist);
-      trackIdx = 0;
-    }
-    loadTrack(trackIdx);
-    playTrack();
-  }
-
-  stereoAudio.addEventListener('ended', nextTrack);
-  stereoAudio.addEventListener('error', () => {
-    console.warn('Stereo track error, skipping:', shuffled[trackIdx]);
-    nextTrack();
-  });
-  drawStopped();
-
-  // Now-playing display on east wall above the stereo
-  const artMesh = new Mesh(
-    new PlaneGeometry(0.8, 0.8),
-    new MeshBasicMaterial({ map: artTex }),
-  );
-  artMesh.name = 'stereo_display';
-  artMesh.position.set(23.67, 1.75, -2.30);
-  artMesh.rotation.y = -1.58;
-  artMesh.scale.setScalar(0.514);
-  tagRoom(artMesh);
-  state.scene.add(artMesh);
-
-  // Skip button below the display
-  const skipCanvas = document.createElement('canvas');
-  skipCanvas.width = 128;
-  skipCanvas.height = 128;
-  const skipCtx = skipCanvas.getContext('2d');
-  skipCtx.fillStyle = '#333';
-  skipCtx.fillRect(0, 0, 128, 128);
-  skipCtx.fillStyle = '#ffd700';
-  skipCtx.font = 'bold 60px sans-serif';
-  skipCtx.textAlign = 'center';
-  skipCtx.textBaseline = 'middle';
-  skipCtx.fillText('⏭', 64, 64);
-  const skipTex = new CanvasTexture(skipCanvas);
-  const skipBtn = new Mesh(
-    new PlaneGeometry(0.3, 0.3),
-    new MeshBasicMaterial({ map: skipTex }),
-  );
-  skipBtn.name = 'stereo_skip';
-  skipBtn.position.set(23.58, 1.35, -2.21);
-  skipBtn.rotation.y = -1.58;
-  skipBtn.scale.setScalar(0.386);
-  tagRoom(skipBtn);
-  state.scene.add(skipBtn);
-
-  // Register stereo model as clickable (delayed until GLB loads)
-  const waitForStereo = setInterval(() => {
-    if (state.activeRoom !== rid) { clearInterval(waitForStereo); return; }
-    if (state._stereoHit) {
-      clearInterval(waitForStereo);
-      state.allFrameTargets.push({
-        mesh: state._stereoHit,
-        borderMat: state._stereoRingMat,
-        target: null,
-        contentPos: null,
-        keepActiveFrame: true,
-        play: () => { shuffled = shuffleArray(playlist); trackIdx = 0; loadTrack(0); playTrack(); },
-        stop: () => {
-          stereoAudio.pause();
-          stereoAudio.currentTime = 0;
-          drawStopped();
-        },
-        isPlaying: () => !stereoAudio.paused && !stereoAudio.ended,
-        roomId: rid,
-      });
-    }
-  }, 100);
-
-  // Register display as clickable (play/stop) — no teleport (target: null)
-  const stereoFrame = {
-    mesh: artMesh,
-    borderMat: null,
-    target: null,
-    contentPos: null,
-    keepActiveFrame: true,
-    play: () => { shuffled = shuffleArray(playlist); trackIdx = 0; loadTrack(0); playTrack(); },
-    stop: () => {
-      stereoAudio.pause();
-      stereoAudio.currentTime = 0;
-      stereoAudio.src = '';
-      drawStopped();
-    },
-    isPlaying: () => !stereoAudio.paused && !stereoAudio.ended,
-    roomId: rid,
-  };
-  state.allFrameTargets.push(stereoFrame);
-
-  // Register skip button — advances track, no teleport
-  state.allFrameTargets.push({
-    mesh: skipBtn,
-    borderMat: null,
-    target: null,
-    contentPos: null,
-    isSubControl: true,
-    play: () => {
-      nextTrack();
-      state.activeFrame = stereoFrame;
-    },
-    stop: () => {},
-    isPlaying: () => !stereoAudio.paused && !stereoAudio.ended,
-    roomId: rid,
+  // Stereo system music player on the mahogany table
+  createMusicPlayer({
+    playlist: [
+      '/audio/dad/music/05 - A Lifetime.mp3',
+      '/audio/dad/music/05 New York State of Mind.mp3',
+      '/audio/dad/music/05 Vienna.mp3',
+      '/audio/dad/music/06 - Recognize.mp3',
+      '/audio/dad/music/13 - Your Song.mp3',
+      "/audio/dad/music/13 You're Only Human (Second Wind).mp3",
+      '/audio/dad/music/Against The Wind.mp3',
+      '/audio/dad/music/Billy Joel - The Stranger - 09. Everybody Has A Dream - The Stranger (Reprise).mp3',
+      "/audio/dad/music/You'll Accomp'ny Me.mp3",
+      '/audio/dad/music/11 - Seasons in the Sun.mp3',
+      '/audio/dad/music/03 - Fire and Rain.mp3',
+      '/audio/dad/music/03 - Your Smiling Face - Taylor, James.mp3',
+    ],
+    modelPath: '/models/stereo_system.glb',
+    modelPos: new Vector3(23.98, 1.15, -2.28),
+    modelScale: 3.0,
+    modelRotY: -1.58,
+    hitBoxSize: new Vector3(1.6, 0.6, 1.6),
+    displayPos: new Vector3(23.67, 1.75, -2.30),
+    displayRotY: -1.58,
+    displayScale: 0.514,
+    skipBtnPos: new Vector3(23.58, 1.35, -2.21),
+    skipBtnRotY: -1.58,
+    skipBtnScale: 0.386,
+    label: 'STEREO',
   });
 }

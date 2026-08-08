@@ -305,6 +305,8 @@ function onKeyDown(event) {
     bannerEl.style.display = active ? 'block' : 'none';
     if (navEl) navEl.style.display = active ? 'none' : '';
     if (editEl) editEl.style.display = active ? '' : 'none';
+    const vrBtn = document.getElementById('VRButton');
+    if (vrBtn) vrBtn.style.display = active ? 'none' : '';
     if (gizmo) gizmo.enabled = active;
     if (!active) {
       deselectObject();
