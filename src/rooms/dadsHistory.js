@@ -1,7 +1,7 @@
-import { Group, Vector3, TextureLoader, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial, Mesh, SRGBColorSpace, CanvasTexture, Shape, ShapeGeometry } from 'three';
+import { Group, Vector3, Box3, TextureLoader, PlaneGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial, Mesh, SpotLight, SRGBColorSpace, CanvasTexture, Shape, ShapeGeometry } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRoom, createDoor, createExitButton, ROOM_W, ROOM_D } from '../room.js';
-import { createFramedPhoto, createVideoScreen, createAnaglyphStereo, createStereoPair, createMuseumPlaque, createBorderFrame, createDynamicWall, createMusicPlayer } from '../content.js';
+import { createFramedPhoto, createVideoScreen, createAnaglyphStereo, createStereoPair, createStereoShow, createMuseumPlaque, createBorderFrame, createDynamicWall, createMusicPlayer, makeTextTexture } from '../content.js';
 import { state, currentRoomId, setCurrentRoomId } from '../state.js';
 
 function tagRoom(obj) {
@@ -53,7 +53,7 @@ export function buildDadsHistoryRoom() {
       color: '/textures/book-pattern-fabric/book_pattern_col1_1k.png',
       repeatX: 6, repeatY: 3,
     },
-  });
+  }, { titleFont: '"Cinzel", Palatino, "Palatino Linotype", Georgia, serif' });
 
   // Childhood photo grid (back wall, z = -5)
   const FRAME_MAX = 0.8;
@@ -429,6 +429,7 @@ export function buildDadsHistoryRoom() {
     title: 'Work',
     titlePos: new Vector3(workWallX - 0.02, 3.6, workCenterZ),
     titleRotY: -Math.PI / 2,
+    titleFont: '"Cinzel", Palatino, "Palatino Linotype", Georgia, serif',
     contentSpotPos: new Vector3(workWallX - 1.5, 3.9, workCenterZ),
     contentSpotTarget: new Vector3(workWallX, 2.0, workCenterZ),
     contentNames: [
@@ -597,6 +598,260 @@ export function buildDadsHistoryRoom() {
   ], 1.5, new Vector3(15.04, 0.82, 0.20), Math.PI / 2, 'stereo_art', { canvasW: 800, canvasH: 1100 });
   state.scene.getObjectByName('plaque:stereo_art').scale.set(1.1154, 1.1389, 0.8486);
 
+  // Vintage stereoviews and NASA anaglyphs share this wall. The picture's
+  // title sits up where the wall title used to be, the description is
+  // directly under the frame, and the arrows sit at the bottom.
+  const vintageName = 'vintage_viewer';
+  const vintageH = 2.05;
+  createStereoShow({
+    name: vintageName,
+    pos: new Vector3(westX, 3.65 - vintageH / 2 - 0.26, 0.25),
+    rotY: Math.PI / 2,
+    maxWidth: 2.7,
+    maxHeight: vintageH,
+    slides: [
+      {
+        title: 'Right Shoulder Arms',
+        description: 'A squad of Marine recruits drilling at the Charlestown Navy Yard, Massachusetts. The card is titled “Right shoulder arms.”',
+        credit: 'Keystone View Co. no. 19024, 1917. Library of Congress.',
+        left: '/images/dad/stereoviews/RightShoulderLeft.jpg',
+        right: '/images/dad/stereoviews/RightShoulderRight.jpg',
+      },
+      {
+        title: 'Printing Room, Lawrence Mills',
+        description: 'A general view of the large printing room in the cotton mills at Lawrence, Massachusetts.',
+        credit: 'Stereograph, 1916. Library of Congress.',
+        left: '/images/dad/stereoviews/CottonPrintLeft.jpg',
+        right: '/images/dad/stereoviews/CottonPrintRight.jpg',
+      },
+      {
+        title: 'Spinning Cotton Yarn',
+        description: 'Workers spinning cotton yarn in the Great Textile Mills, Lawrence, Massachusetts.',
+        credit: 'Keystone View Co. no. 22080, 1916. Library of Congress.',
+        left: '/images/dad/stereoviews/CottonSpinLeft.jpg',
+        right: '/images/dad/stereoviews/CottonSpinRight.jpg',
+      },
+      {
+        title: 'Great Peace Jubilee',
+        description: 'The crowd inside the Coliseum for the National Peace Jubilee in Boston, June 1869.',
+        credit: 'John P. Soule, Boston. Library of Congress.',
+        left: '/images/dad/stereoviews/PeaceJubileeLeft.jpg',
+        right: '/images/dad/stereoviews/PeaceJubileeRight.jpg',
+      },
+      {
+        title: 'The Boston Coliseum',
+        description: 'The Coliseum built on Boston Common for the 1869 National Peace Jubilee.',
+        credit: 'John P. Soule, no. 20, 1869. Library of Congress.',
+        left: '/images/dad/stereoviews/ColiseumLeft.jpg',
+        right: '/images/dad/stereoviews/ColiseumRight.jpg',
+      },
+      {
+        title: 'Woman in a Parlor',
+        description: 'A woman lying on a couch in a parlor.',
+        credit: 'Veeder, photographer, Albany, New York, about 1900. Library of Congress.',
+        left: '/images/dad/stereoviews/ParlorLeft.jpg',
+        right: '/images/dad/stereoviews/ParlorRight.jpg',
+      },
+    ],
+  });
+
+  const nasaName = 'nasa_viewer';
+  const nasaH = 1.75;
+  createStereoShow({
+    name: nasaName,
+    pos: new Vector3(westX, 3.65 - nasaH / 2 - 0.26, 0.55),
+    rotY: Math.PI / 2,
+    maxWidth: 4.4,
+    maxHeight: nasaH,
+    slides: [
+      {
+        title: 'National Parks in 3D',
+        description: 'NASA’s Terra satellite and its MISR instrument looked at national parks and monuments from two angles at once. This view, from May 12, 2012, runs 235 miles from west to east and is turned so north is to the left. It includes Mount Rainier, Olympic, the North Cascades, and Mount St. Helens.',
+        credit: 'NASA / JPL-Caltech, PIA20891. Public domain.',
+        src: '/images/dad/nasa/NationalParks.jpg',
+      },
+      {
+        title: 'Namib Dune on Mars',
+        description: 'The downwind side of Namib Dune, about 13 feet high, in the Bagnold Dunes on the flank of Mount Sharp. Curiosity’s navigation camera took the pair on December 17, 2015, the 1,196th Martian day of the mission. Sand falls down the steep slip face in small avalanches.',
+        credit: 'NASA / JPL-Caltech, PIA20282. Public domain.',
+        src: '/images/dad/nasa/NamibDune.jpg',
+      },
+      {
+        title: 'Dawn at Ceres',
+        description: 'Ceres, seen by NASA’s Dawn spacecraft from 8,400 miles away on April 24–26, 2015, during the RC3 approach.',
+        credit: 'NASA / JPL-Caltech / UCLA / MPS / DLR / IDA, PIA19537. Public domain.',
+        src: '/images/dad/nasa/Ceres.jpg',
+      },
+      {
+        title: 'Cuts Right Through',
+        description: 'On Mercury, a scarp slices through a pair of older impact craters on the western edge of the Rembrandt basin and leaves them bent. MESSENGER’s narrow-angle camera took the pair on August 13, 2013. The scene is about 56 miles across.',
+        credit: 'NASA / JHUAPL / Carnegie Institution, PIA18231. Public domain.',
+        src: '/images/dad/nasa/CutsRightThrough.jpg',
+      },
+      {
+        title: 'Vesta’s Eastern Hemisphere',
+        description: 'Dawn photographed Vesta from about 3,200 miles in July 2011. Troughs up to 12 miles wide circle the equator. Older craters cover the north, and the south shows the rim of the Rheasilvia basin. The far north is still in shadow.',
+        credit: 'NASA / JPL-Caltech / UCLA / MPS / DLR / IDA, PIA15320. Public domain.',
+        src: '/images/dad/nasa/Vesta.jpg',
+      },
+      {
+        title: 'Opportunity, Sol 1798',
+        description: 'A 180-degree view from Opportunity’s navigation camera on February 13, 2009, the 1,798th Martian day. North is up. The rover had just driven 364 feet south; the wheel tracks, about 40 inches apart, run back toward the north across sand ripples and bedrock in Meridiani Planum.',
+        credit: 'NASA / JPL-Caltech, PIA11850. Public domain.',
+        src: '/images/dad/nasa/OpportunitySol1798.jpg',
+      },
+    ],
+  });
+
+  const westStereoNames = [
+    'stereo_Bridge', 'stereo_Stained Glass', 'stereo_Kids Dora', 'stereo_Scrapbook',
+    'anaglyph_StoneBridge2Stereo', 'anaglyph_SpencerBeach',
+    'anaglyph_TreeOnTheBeach', 'anaglyph_MasonSpencerPool',
+    'plaque:stereo_art',
+  ];
+  // 'off' shows the personal stereo art. 'vintage' and 'nasa' replace that wall.
+  let wallMode = 'off';
+
+  function setByName(names, visible) {
+    for (const name of names) {
+      const obj = state.scene.getObjectByName(name);
+      if (obj) obj.visible = visible;
+    }
+  }
+
+  function applyStereoWall() {
+    const personal = wallMode === 'off';
+    setByName(westStereoNames, personal);
+    const minuteMan = state.scene.getObjectByName(vintageName);
+    if (minuteMan) minuteMan.visible = wallMode === 'vintage';
+    const nasa = state.scene.getObjectByName(nasaName);
+    if (nasa) nasa.visible = wallMode === 'nasa';
+    const wallTitle = state.scene.getObjectByName('walltitle:3D_Stereo_Art');
+    if (wallTitle) wallTitle.visible = personal;
+  }
+
+  // Floor displays in front of the west wall. Each replaces that wall; click again to restore it.
+  // Stereoscope: Don Carson, CC BY, https://poly.pizza/m/c_rMEpOh7s3
+  // Orrery: CC0, https://grab3d.com/models/props/orrery/
+  // Pedestal: CC0 wooden-topped museum plinth, https://3dassets.dev/assets/human-anatomy-and-education-kit-display-plinth-tall-07f5859d
+  const exhibits = {
+    vintage_stereoscope: { src: '/models/stereoscope.glb', z: 1.85, mode: 'vintage', rotY: 0, top: null, model: null },
+    nasa_orrery: { src: '/models/orrery.glb', z: -1.85, mode: 'nasa', rotY: 0, top: null, model: null },
+  };
+  const exhibitX = 16.55;
+
+  function seatExhibit(name) {
+    const spec = exhibits[name];
+    if (spec.seated || spec.top == null || !spec.model) return;
+    spec.seated = true;
+    const model = spec.model;
+    model.updateMatrixWorld(true);
+    const fitted = new Box3().setFromObject(model);
+    const fittedCenter = fitted.getCenter(new Vector3());
+    model.position.set(exhibitX - fittedCenter.x, spec.top - fitted.min.y + 0.01, spec.z - fittedCenter.z);
+    tagRoom(model);
+    state.scene.add(model);
+
+    model.updateMatrixWorld(true);
+    const objectBox = new Box3().setFromObject(model);
+    const pedestal = state.scene.getObjectByName(name + '_pedestal');
+    const union = pedestal ? objectBox.union(new Box3().setFromObject(pedestal)) : objectBox;
+    const unionSize = union.getSize(new Vector3());
+    const unionCenter = union.getCenter(new Vector3());
+
+    const hit = new Mesh(
+      new BoxGeometry(Math.max(unionSize.x, 0.5), unionSize.y, Math.max(unionSize.z, 0.5)),
+      new MeshBasicMaterial({ visible: false }),
+    );
+    hit.name = name + '_hit';
+    hit.position.copy(unionCenter);
+    tagRoom(hit);
+    state.scene.add(hit);
+
+    const aim = new Group();
+    aim.position.set(exhibitX, spec.top, spec.z);
+    tagRoom(aim);
+    state.scene.add(aim);
+
+    const hoverSpot = new SpotLight(0xfff4e0, 0, 6, Math.PI / 7, 0.4, 1);
+    hoverSpot.position.set(exhibitX, 3.35, spec.z);
+    hoverSpot.target = aim;
+    tagRoom(hoverSpot);
+    state.scene.add(hoverSpot);
+
+    const glow = { _ei: 0 };
+    Object.defineProperty(glow, 'emissiveIntensity', {
+      get() { return this._ei; },
+      set(v) { this._ei = v; hoverSpot.intensity = v * 28; },
+    });
+
+    state.allFrameTargets.push({
+      mesh: hit,
+      borderMat: glow,
+      target: null,
+      contentPos: null,
+      keepActiveFrame: true,
+      play: () => { wallMode = spec.mode; applyStereoWall(); },
+      stop: () => { if (wallMode === spec.mode) wallMode = 'off'; applyStereoWall(); },
+      isPlaying: () => wallMode === spec.mode,
+      roomId: rid,
+    });
+  }
+
+  for (const [name, spec] of Object.entries(exhibits)) {
+    gltfLoader.load(spec.src, (gltf) => {
+      if (state.activeRoom !== rid) return;
+      withRoomId(rid, () => {
+        const model = gltf.scene;
+        model.name = name;
+        model.rotation.y = spec.rotY;
+        model.updateMatrixWorld(true);
+        const rawSize = new Box3().setFromObject(model).getSize(new Vector3());
+        model.scale.setScalar(0.55 / rawSize.y);
+        spec.model = model;
+        seatExhibit(name);
+      });
+    }, undefined, (err) => console.warn(name + ' load error:', err));
+  }
+
+  gltfLoader.load('/models/wood_pedestal.glb', (gltf) => {
+    if (state.activeRoom !== rid) return;
+    withRoomId(rid, () => {
+      const template = gltf.scene;
+      template.traverse((obj) => {
+        if (!obj.material || !obj.material.color) return;
+        if (obj.material.name === 'dark') obj.material.color.setHex(0x6a4324);
+        if (obj.material.name === 'wood') obj.material.color.setHex(0xb08455);
+      });
+      for (const [name, spec] of Object.entries(exhibits)) {
+        const pedestal = template.clone(true);
+        pedestal.name = name + '_pedestal';
+        pedestal.rotation.y = Math.PI / 2;
+        pedestal.updateMatrixWorld(true);
+        const fitted = new Box3().setFromObject(pedestal);
+        const center = fitted.getCenter(new Vector3());
+        pedestal.position.set(exhibitX - center.x, -fitted.min.y, spec.z - center.z);
+        tagRoom(pedestal);
+        state.scene.add(pedestal);
+        pedestal.updateMatrixWorld(true);
+        spec.top = new Box3().setFromObject(pedestal).max.y;
+        seatExhibit(name);
+      }
+    });
+  }, undefined, (err) => console.warn('wood pedestal load error:', err));
+
+  // Stereo frames arrive when their images finish loading. Reapply the cube
+  // choice so a late frame does not pop back over Vintage or NASA.
+  const stereoRid = currentRoomId;
+  const settleStereo = setInterval(() => {
+    if (state.activeRoom !== stereoRid) { clearInterval(settleStereo); return; }
+    applyStereoWall();
+    if (westStereoNames.every((name) => state.scene.getObjectByName(name))) {
+      clearInterval(settleStereo);
+    }
+  }, 200);
+  setTimeout(() => clearInterval(settleStereo), 8000);
+
   // Dave bust on marble pedestal (near east wall)
   gltfLoader.load('/models/pedestal.glb', (gltf) => {
     if (state.activeRoom !== rid) return;
@@ -652,4 +907,26 @@ export function buildDadsHistoryRoom() {
     skipBtnScale: 0.386,
     label: 'STEREO',
   });
+
+  // Cinzel may still be loading when the room is built. Repaint the wall titles once it is ready.
+  const titleRid = currentRoomId;
+  const museumFont = '"Cinzel", Palatino, "Palatino Linotype", Georgia, serif';
+  document.fonts.load('600 72px Cinzel').then(() => {
+    if (state.activeRoom !== titleRid) return;
+    const titles = [
+      ['walltitle:Childhood', 'Childhood', 1024],
+      ['walltitle:Digital_Art', 'Digital Art', 1024],
+      ['walltitle:3D_Stereo_Art', '3D Stereo Art', 1024],
+      ['dynwall_title:Work', 'Work', 2048],
+    ];
+    for (const [name, label, width] of titles) {
+      const mesh = state.scene.getObjectByName(name);
+      if (!mesh || !mesh.material) continue;
+      const prev = mesh.material.map;
+      mesh.material.map = makeTextTexture(label, 'transparent', '#aabbcc', width, 128, 72, museumFont);
+      mesh.material.needsUpdate = true;
+      if (prev) prev.dispose();
+    }
+  });
+
 }

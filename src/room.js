@@ -45,7 +45,7 @@ const defaultColors = { floor: 0x2a2a3a, wall: 0x3a3a4e, ceiling: 0x222233 };
  * colors: optional { floor, wall, ceiling } hex colors.
  * Returns { floor }.
  */
-export function createRoom(origin, wallDefs, colors = defaultColors, textures = {}) {
+export function createRoom(origin, wallDefs, colors = defaultColors, textures = {}, options = {}) {
   const { scene } = state;
   const c = { ...defaultColors, ...colors };
 
@@ -88,11 +88,12 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
     scene.add(wall);
 
     if (d.label) {
-      const titleTex = makeTextTexture(d.label, 'transparent', '#aabbcc', 1024, 128, 72);
+      const titleTex = makeTextTexture(d.label, 'transparent', '#aabbcc', 1024, 128, 72, options.titleFont);
       const title = new Mesh(
         new PlaneGeometry(3, 0.4),
         new MeshBasicMaterial({ map: titleTex, transparent: true }),
       );
+      title.name = 'walltitle:' + d.label.replace(/\s+/g, '_');
       const inward = 0.03;
       const nx = d.x === origin.x ? 0 : (d.x > origin.x ? -inward : inward);
       const nz = d.z === origin.z ? 0 : (d.z > origin.z ? -inward : inward);
@@ -130,7 +131,7 @@ export function createRoom(origin, wallDefs, colors = defaultColors, textures = 
 const DOOR_W = 0.9;
 const DOOR_H = 2.0;
 
-export function createDoor(label, pos, rotY, teleportTarget, targetRoomId) {
+export function createDoor(label, pos, rotY, teleportTarget, targetRoomId, lookAt) {
   const { scene } = state;
   const group = new Group();
 
@@ -242,7 +243,7 @@ export function createDoor(label, pos, rotY, teleportTarget, targetRoomId) {
   scene.add(hoverSpot);
   scene.add(hoverSpot.target);
 
-  state.doorTargets.push({ panel, group, target: teleportTarget, panelMat, hoverSpot, roomId: currentRoomId, targetRoomId });
+  state.doorTargets.push({ panel, group, target: teleportTarget, lookAt: lookAt || null, panelMat, hoverSpot, roomId: currentRoomId, targetRoomId });
   return { group, panel };
 }
 

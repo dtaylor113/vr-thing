@@ -13,6 +13,7 @@ import { state } from './state.js';
 import { detectRoom } from './locomotion.js';
 import { isEditMode } from './editMode.js';
 import { transitionToRoom, VR_DOLLY_Y } from './roomManager.js';
+import { pickStereoSlider, moveStereoSlider } from './content.js';
 
 const raycaster = new Raycaster();
 const tempDir = new Vector3();
@@ -82,7 +83,7 @@ function tryDoorTeleport(isDesktop) {
     if (door) {
       if (door.targetRoomId && door.targetRoomId !== state.activeRoom) {
         transitioning = true;
-        transitionToRoom(door.targetRoomId, door.target).then(() => {
+        transitionToRoom(door.targetRoomId, door.target, door.lookAt).then(() => {
           transitioning = false;
         });
       } else {
@@ -203,11 +204,50 @@ function createGazeReticle() {
 }
 
 let lastVRClickTime = 0;
-function onSelect() {
+let sliderDrag = null;
+let sliderConsumed = false;
+const sliderOrigin = new Vector3();
+const sliderNormal = new Vector3();
+
+function pointOnSlider(slider) {
+  const hits = raycaster.intersectObject(slider.hit, false);
+  if (hits.length) return hits[0].point;
+  slider.hit.getWorldPosition(sliderOrigin);
+  sliderNormal.set(0, 0, 1).transformDirection(slider.hit.matrixWorld);
+  const denom = sliderNormal.dot(raycaster.ray.direction);
+  if (Math.abs(denom) < 1e-5) return null;
+  const t = sliderNormal.dot(sliderOrigin.clone().sub(raycaster.ray.origin)) / denom;
+  if (t < 0) return null;
+  return raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, t);
+}
+
+function onSelectStart(event) {
+  const ctrl = event.target;
+  if (!ctrl?.getWorldDirection) return;
+  raycastFromController(ctrl);
+  const hit = pickStereoSlider(raycaster);
+  if (!hit) return;
+  sliderDrag = { source: ctrl, slider: hit.slider };
+  sliderConsumed = true;
+  moveStereoSlider(hit.slider, hit.point);
+}
+
+function onSelectEnd(event) {
+  if (sliderDrag?.source === event.target) sliderDrag = null;
+}
+
+function onSelect(event) {
+  if (sliderConsumed) {
+    sliderConsumed = false;
+    sliderDrag = null;
+    return;
+  }
   const now = performance.now();
   if (now - lastVRClickTime < CLICK_COOLDOWN) return;
   lastVRClickTime = now;
-  raycastFromGaze();
+  const ctrl = event?.target;
+  if (ctrl?.getWorldDirection) raycastFromController(ctrl);
+  else raycastFromGaze();
   if (tryExitVR()) return;
   if (tryDoorTeleport(false)) return;
   if (tryFrameTeleport(false)) return;
@@ -235,6 +275,21 @@ function tryDesktopFloorTeleport() {
 function onMouseDown(event) {
   mouseDownPos.x = event.clientX;
   mouseDownPos.y = event.clientY;
+  if (state.renderer.xr.isPresenting || isEditMode()) return;
+  raycastFromMouse(event);
+  const hit = pickStereoSlider(raycaster);
+  if (!hit) return;
+  sliderDrag = { source: 'mouse', slider: hit.slider };
+  sliderConsumed = true;
+  if (state.controls) state.controls.enabled = false;
+  moveStereoSlider(hit.slider, hit.point);
+}
+
+function onMouseUp() {
+  if (sliderDrag?.source === 'mouse') {
+    sliderDrag = null;
+    if (state.controls) state.controls.enabled = true;
+  }
 }
 
 function wasDrag(event) {
@@ -244,6 +299,10 @@ function wasDrag(event) {
 }
 
 function onMouseClick(event) {
+  if (sliderConsumed) {
+    sliderConsumed = false;
+    return;
+  }
   if (state.renderer.xr.isPresenting) return;
   if (isEditMode()) return;
   if (wasDrag(event)) return;
@@ -257,6 +316,12 @@ function onMouseClick(event) {
 }
 
 function onMouseMove(event) {
+  if (sliderDrag?.source === 'mouse') {
+    raycastFromMouse(event);
+    const point = pointOnSlider(sliderDrag.slider);
+    if (point) moveStereoSlider(sliderDrag.slider, point);
+    return;
+  }
   if (state.renderer.xr.isPresenting) return;
   if (isEditMode()) {
     if (markerGroup) markerGroup.visible = false;
@@ -320,17 +385,31 @@ export function setupInteraction(ctrl0, ctrl1) {
   state.scene.add(markerGroup);
 
   gazeReticle = createGazeReticle();
+  gazeReticle.userData.noHit = true;
+  markerGroup.userData.noHit = true;
 
+  controller0.addEventListener('selectstart', onSelectStart);
+  controller1.addEventListener('selectstart', onSelectStart);
+  controller0.addEventListener('selectend', onSelectEnd);
+  controller1.addEventListener('selectend', onSelectEnd);
   controller0.addEventListener('select', onSelect);
   controller1.addEventListener('select', onSelect);
 
   state.renderer.domElement.addEventListener('mousedown', onMouseDown);
+  state.renderer.domElement.addEventListener('mouseup', onMouseUp);
+  window.addEventListener('mouseup', onMouseUp);
   state.renderer.domElement.addEventListener('click', onMouseClick);
   state.renderer.domElement.addEventListener('mousemove', onMouseMove);
 }
 
 export function updateHoverEffects(now) {
   const pulse = 0.5 + 0.5 * Math.sin(now * 0.003);
+
+  if (sliderDrag && sliderDrag.source !== 'mouse') {
+    raycastFromController(sliderDrag.source);
+    const point = pointOnSlider(sliderDrag.slider);
+    if (point) moveStereoSlider(sliderDrag.slider, point);
+  }
 
   raycastFromGaze();
 
@@ -340,6 +419,11 @@ export function updateHoverEffects(now) {
       .filter((h) => {
         const obj = h.object;
         if (obj.parent === gazeReticle || obj === gazeReticle) return false;
+        let p = obj;
+        while (p) {
+          if (p.userData?.noHit) return false;
+          p = p.parent;
+        }
         if (obj.material && obj.material.visible === false) return false;
         if (!isWorldVisible(obj)) return false;
         return true;
@@ -368,23 +452,81 @@ export function updateHoverEffects(now) {
     markerGroup.visible = false;
   }
 
+  const aimed = new Set();
+  const aimables = [];
+  for (const eb of state.allExitBtns) aimables.push(eb);
+  for (const d of state.doorTargets) aimables.push(d.panel);
+  for (const f of state.allFrameTargets) {
+    if (f.mesh && isWorldVisible(f.mesh)) aimables.push(f.mesh);
+  }
+  const casts = [() => raycastFromGaze()];
+  for (const ctrl of [controller0, controller1]) {
+    if (ctrl) casts.push(() => raycastFromController(ctrl));
+  }
+  for (const cast of casts) {
+    cast();
+    for (const hit of raycaster.intersectObjects(aimables, false)) aimed.add(hit.object);
+  }
+
   for (const eb of state.allExitBtns) {
     eb.material.emissiveIntensity = 0.2 + 0.3 * pulse;
-    const hit = raycaster.intersectObject(eb).length > 0;
-    eb.scale.setScalar(hit ? 1.15 : 1.0);
+    eb.scale.setScalar(aimed.has(eb) ? 1.15 : 1.0);
   }
 
   for (const d of state.doorTargets) {
-    const hit = raycaster.intersectObject(d.panel).length > 0;
-    d.hoverSpot.intensity = hit ? 21 : 0;
+    d.hoverSpot.intensity = aimed.has(d.panel) ? 21 : 0;
   }
 
   for (const f of state.allFrameTargets) {
     if (!f.borderMat) continue;
     if (!isWorldVisible(f.mesh)) { f.borderMat.emissiveIntensity = 0; continue; }
-    const hit = raycaster.intersectObject(f.mesh).length > 0;
     const active = f.isPlaying && f.isPlaying();
-    f.borderMat.emissiveIntensity = hit ? 0.7 : (active ? 0.4 : 0);
+    f.borderMat.emissiveIntensity = aimed.has(f.mesh) ? 0.7 : (active ? 0.4 : 0);
+  }
+}
+
+// Draw each controller line out to the wall, and park a dot on that spot.
+export function shortenRays(rays) {
+  const skip = new Set();
+  for (const entry of rays) {
+    skip.add(entry.ray);
+    if (entry.dot) skip.add(entry.dot);
+  }
+  for (const { ctrl, ray, dot, maxLen } of rays) {
+    raycastFromController(ctrl);
+    const hits = raycaster.intersectObjects(state.scene.children, true).filter((h) => {
+      const obj = h.object;
+      if (skip.has(obj)) return false;
+      let p = obj;
+      while (p) {
+        if (p.userData?.noHit) return false;
+        p = p.parent;
+      }
+      if (obj.material && obj.material.visible === false) return false;
+      if (!isWorldVisible(obj)) return false;
+      return true;
+    });
+    const attr = ray.geometry.attributes.position;
+    if (hits.length > 0) {
+      attr.setZ(1, -hits[0].distance);
+      if (dot) {
+        dot.visible = true;
+        dot.position.copy(hits[0].point);
+        const faceN = hits[0].face?.normal;
+        if (faceN) {
+          tempDir.copy(faceN).transformDirection(hits[0].object.matrixWorld);
+          dot.position.addScaledVector(tempDir, 0.012);
+          dot.lookAt(dot.position.clone().add(tempDir));
+        } else {
+          ctrl.getWorldPosition(tempPos);
+          dot.lookAt(tempPos);
+        }
+      }
+    } else {
+      attr.setZ(1, -maxLen);
+      if (dot) dot.visible = false;
+    }
+    attr.needsUpdate = true;
   }
 }
 

@@ -9,7 +9,7 @@ import {
   DoubleSide,
 } from 'three';
 import { state, setCurrentRoomId } from './state.js';
-import { allVideosReady, resetVideoLoadPromises } from './content.js';
+import { allVideosReady, resetVideoLoadPromises, clearStereoSliders } from './content.js';
 import { detectRoom } from './locomotion.js';
 
 const VR_DOLLY_Y = 0.7;
@@ -22,6 +22,8 @@ function disposeObject(obj) {
       if (mat.map) mat.map.dispose();
       if (mat.normalMap) mat.normalMap.dispose();
       if (mat.roughnessMap) mat.roughnessMap.dispose();
+      if (mat.metalnessMap) mat.metalnessMap.dispose();
+      if (mat.aoMap) mat.aoMap.dispose();
       if (mat.emissiveMap) mat.emissiveMap.dispose();
       mat.dispose();
     }
@@ -63,6 +65,7 @@ export function disposeRoom(roomId) {
   state.roomBounds = state.roomBounds.filter((b) => b.roomId !== roomId);
 
   if (state._anaglyphUpdaters) state._anaglyphUpdaters = [];
+  clearStereoSliders();
 
   const roomCfg = state.rooms[roomId];
   if (roomCfg) roomCfg.loaded = false;
@@ -135,7 +138,7 @@ function disposeVRBlackout(bo) {
 
 export { VR_DOLLY_Y };
 
-export async function transitionToRoom(targetRoomId, targetPos) {
+export async function transitionToRoom(targetRoomId, targetPos, lookAt) {
   const inVR = state.renderer?.xr?.isPresenting;
 
   const roomCfg = state.rooms[targetRoomId];
@@ -183,12 +186,27 @@ export async function transitionToRoom(targetRoomId, targetPos) {
   if (state.renderer) state.renderer.compile(state.scene, state.camera);
 
   if (targetPos) {
+    const aim = lookAt || { x: targetPos.x, y: targetPos.y, z: targetPos.z - 2 };
     if (inVR) {
       state.dolly.position.set(targetPos.x, VR_DOLLY_Y, targetPos.z);
+      const dx = aim.x - targetPos.x;
+      const dz = aim.z - targetPos.z;
+      state.dolly.rotation.y = Math.atan2(-dx, -dz);
     } else {
-      const { camera, controls } = state;
+      const { camera, controls, dolly } = state;
+      dolly.rotation.y = 0;
       camera.position.set(targetPos.x, targetPos.y, targetPos.z);
-      controls.target.set(targetPos.x, targetPos.y, targetPos.z - 2);
+      // Orbit around a point just ahead of the camera so a mouse drag spins in place.
+      const dx = aim.x - targetPos.x;
+      const dy = aim.y - targetPos.y;
+      const dz = aim.z - targetPos.z;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const reach = 1;
+      controls.target.set(
+        targetPos.x + (dx / len) * reach,
+        targetPos.y + (dy / len) * reach,
+        targetPos.z + (dz / len) * reach,
+      );
       controls.update();
     }
   }

@@ -335,7 +335,7 @@ export function buildLaurasRoom() {
 
   // --- West wall photos (visible by default, hidden when awards active) ---
   createFramedPhoto('/images/Laura/LauraHalloween.jpg', 0.9, 1.2,
-    new Vector3(wx, 2.5, 1.0), wRotY);
+    new Vector3(wx, 2.6746, 1), wRotY);
   createFramedPhoto('/images/Laura/LauraHalloweenMummy.jpg', 0.8, 1.42,
     new Vector3(wx, 2.5, 2.8), wRotY);
   createFramedPhoto('/images/Laura/LauraClown.jpg', 0.9, 1.2,
@@ -466,11 +466,11 @@ export function buildLaurasRoom() {
 
   // --- Photos moved from east wall to west wall (visible by default, hidden when awards active) ---
   createFramedPhoto('/images/Laura/LauraSoccer.jpg', 0.9, 1.2,
-    new Vector3(wx, 1.0, 1.0), wRotY);
+    new Vector3(wx, 2.7034, -1.054), wRotY);
   createFramedPhoto('/images/Laura/LauraStatue.jpg', 0.9, 1.2,
-    new Vector3(wx, 1.0, 2.8), wRotY);
+    new Vector3(wx, 2.575, -3.1469), wRotY);
   createFramedPhoto('/images/Laura/LauraGypsy.jpg', 0.9, 1.2,
-    new Vector3(wx, 1.0, 4.2), wRotY);
+    new Vector3(wx, 1.0459, -0.0694), wRotY);
 
   // --- Laura cutout on east wall, NE corner (cut-off right side hidden by corner) ---
   const lauraTex = new TextureLoader().load('/images/Laura/LauraTransparentWrecords.png');

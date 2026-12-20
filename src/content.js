@@ -11,6 +11,7 @@ import {
   SRGBColorSpace,
   CircleGeometry,
   ShaderMaterial,
+  ClampToEdgeWrapping,
   SpotLight,
   Shape,
   ShapeGeometry,
@@ -42,7 +43,7 @@ export function allVideosReady() {
   return Promise.all(videoLoadPromises);
 }
 
-export function makeTextTexture(text, bg, fg, w = 512, h = 128, fontSize = 56) {
+export function makeTextTexture(text, bg, fg, w = 512, h = 128, fontSize = 56, fontFamily) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -50,7 +51,17 @@ export function makeTextTexture(text, bg, fg, w = 512, h = 128, fontSize = 56) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = fg;
-  ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+  const family = fontFamily || 'system-ui, sans-serif';
+  const weight = fontFamily ? '600' : 'bold';
+  let size = fontSize;
+  ctx.font = `${weight} ${size}px ${family}`;
+  if (fontFamily) {
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
+    while (size > 28 && ctx.measureText(text).width > w - 48) {
+      size -= 2;
+      ctx.font = `${weight} ${size}px ${family}`;
+    }
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, w / 2, h / 2);
@@ -682,6 +693,7 @@ export function createDynamicWall({
   titleRotY = 0,
   titleColor = '#aabbcc',
   titleWidth = 3.0,
+  titleFont,
   contentSpotPos,
   contentSpotTarget,
   contentNames = [],
@@ -689,7 +701,7 @@ export function createDynamicWall({
   onShow,
   onHide,
 }) {
-  const titleTex = makeTextTexture(title, 'transparent', titleColor, 2048, 128, 72);
+  const titleTex = makeTextTexture(title, 'transparent', titleColor, 2048, 128, 72, titleFont);
   const titleMesh = new Mesh(
     new PlaneGeometry(titleWidth, 0.4),
     new MeshBasicMaterial({ map: titleTex, transparent: true }),
@@ -1060,6 +1072,483 @@ export function createSlideshow(imagePaths, displayWidth, pos, rotY, { interval 
     startSlideshow, stopSlideshow, () => playing, undefined, extraProps);
 
   return group;
+}
+
+// Anaglyph eyes for the NASA viewer. Each eye sees only its own color,
+// and uShift slides those two pictures toward or away from each other.
+// Positive uShift pulls them together (red moves right, cyan moves left).
+const showLeftFragShader = `
+  uniform sampler2D uTexture;
+  uniform float uShift;
+  varying vec2 vUv;
+  void main() {
+    vec4 c = texture2D(uTexture, vUv + vec2(-uShift, 0.0));
+    float lum = c.r;
+    gl_FragColor = vec4(lum, lum * 0.22, lum * 0.22, 1.0);
+  }
+`;
+
+const showRightFragShader = `
+  uniform sampler2D uTexture;
+  uniform float uShift;
+  varying vec2 vUv;
+  void main() {
+    vec4 c = texture2D(uTexture, vUv + vec2(uShift, 0.0));
+    float lum = (c.g + c.b) * 0.5;
+    gl_FragColor = vec4(lum * 0.28, lum * 0.82, lum, 1.0);
+  }
+`;
+
+const stereoSliders = [];
+
+export function clearStereoSliders() {
+  stereoSliders.length = 0;
+}
+
+function sliderIsVisible(obj) {
+  let o = obj;
+  while (o) {
+    if (!o.visible) return false;
+    o = o.parent;
+  }
+  return true;
+}
+
+export function pickStereoSlider(raycaster) {
+  const hits = raycaster.intersectObjects(
+    stereoSliders.filter((s) => sliderIsVisible(s.hit)).map((s) => s.hit),
+    false,
+  );
+  if (!hits.length) return null;
+  const slider = stereoSliders.find((s) => s.hit === hits[0].object);
+  return slider ? { slider, point: hits[0].point } : null;
+}
+
+export function moveStereoSlider(slider, point) {
+  const local = slider.hit.worldToLocal(point.clone());
+  const value = Math.max(-1, Math.min(1, local.x / slider.half));
+  slider.setValue(value);
+}
+
+// One framed viewer with prev/next. Slides are either red/cyan anaglyphs
+// ({ src }) or left/right stereoviews ({ left, right }). The image title
+// sits above the frame, the description sits under it, and the arrows
+// sit at the bottom of the wall. Anaglyph shows also get a convergence slider.
+// The group starts hidden; the room shows it by name.
+export function createStereoShow({
+  name,
+  slides,
+  pos,
+  rotY,
+  maxWidth,
+  maxHeight,
+}) {
+  const group = new Group();
+  group.name = name;
+  group.position.copy(pos);
+  group.rotation.y = rotY;
+  group.visible = false;
+  tagRoom(group);
+
+  const backing = new Mesh(
+    new PlaneGeometry(maxWidth, maxHeight),
+    new MeshBasicMaterial({ color: 0x0c0c10 }),
+  );
+  backing.position.z = 0.005;
+  group.add(backing);
+
+  const border = createBorderFrame(maxWidth, maxHeight, 0.055);
+  group.add(border);
+
+  const geom = new PlaneGeometry(1, 1);
+  const leftMat = new ShaderMaterial({
+    uniforms: { uTexture: { value: null }, uShift: { value: 0 } },
+    vertexShader: anaglyphVertexShader,
+    fragmentShader: showLeftFragShader,
+  });
+  const rightMat = new ShaderMaterial({
+    uniforms: { uTexture: { value: null }, uShift: { value: 0 } },
+    vertexShader: anaglyphVertexShader,
+    fragmentShader: showRightFragShader,
+  });
+  const flatMat = new MeshBasicMaterial({ color: 0x111111 });
+  const pairLeftMat = new MeshBasicMaterial({ color: 0x111111 });
+  const pairRightMat = new MeshBasicMaterial({ color: 0x111111 });
+
+  const leftMesh = new Mesh(geom, leftMat);
+  const rightMesh = new Mesh(geom, rightMat);
+  const flatMesh = new Mesh(geom, flatMat);
+  leftMesh.layers.set(1);
+  rightMesh.layers.set(2);
+  flatMesh.layers.set(0);
+  leftMesh.position.z = rightMesh.position.z = flatMesh.position.z = 0.02;
+  group.add(leftMesh, rightMesh, flatMesh);
+
+  const isAnaglyph = !!slides[0]?.src;
+
+  function fit(image) {
+    const aspect = image.height / image.width;
+    let w = maxWidth * 0.96;
+    let h = w * aspect;
+    const limitH = maxHeight * 0.96;
+    if (h > limitH) {
+      h = limitH;
+      w = h / aspect;
+    }
+    leftMesh.scale.set(w, h, 1);
+    rightMesh.scale.set(w, h, 1);
+    flatMesh.scale.set(w, h, 1);
+  }
+
+  function clampTexture(tex) {
+    tex.wrapS = ClampToEdgeWrapping;
+    tex.wrapT = ClampToEdgeWrapping;
+    tex.colorSpace = SRGBColorSpace;
+  }
+
+  function applyTexture(tex) {
+    clampTexture(tex);
+    if (isAnaglyph) {
+      leftMat.uniforms.uTexture.value = tex;
+      rightMat.uniforms.uTexture.value = tex;
+      leftMat.map = tex;
+      rightMat.map = tex;
+      flatMat.map = tex;
+      flatMat.color.set(0xffffff);
+      flatMat.needsUpdate = true;
+      leftMesh.material = leftMat;
+      rightMesh.material = rightMat;
+      flatMesh.material = flatMat;
+    }
+    if (tex.image) fit(tex.image);
+  }
+
+  function applyPair(leftTex, rightTex) {
+    clampTexture(leftTex);
+    clampTexture(rightTex);
+    pairLeftMat.map = leftTex;
+    pairRightMat.map = rightTex;
+    pairLeftMat.color.set(0xffffff);
+    pairRightMat.color.set(0xffffff);
+    pairLeftMat.needsUpdate = true;
+    pairRightMat.needsUpdate = true;
+    flatMat.map = leftTex;
+    flatMat.color.set(0xffffff);
+    flatMat.needsUpdate = true;
+    leftMesh.material = pairLeftMat;
+    rightMesh.material = pairRightMat;
+    flatMesh.material = flatMat;
+    if (leftTex.image) fit(leftTex.image);
+  }
+
+  const titleH = 0.38;
+  const titleCanvas = document.createElement('canvas');
+  titleCanvas.width = 1024;
+  titleCanvas.height = 128;
+  const titleTex = new CanvasTexture(titleCanvas);
+  const titleMesh = new Mesh(
+    new PlaneGeometry(Math.min(maxWidth, 3.6), titleH),
+    new MeshBasicMaterial({ map: titleTex, transparent: true }),
+  );
+  titleMesh.position.set(0, maxHeight / 2 + 0.07 + titleH / 2, 0.03);
+  group.add(titleMesh);
+
+  function drawTitle(text) {
+    const ctx = titleCanvas.getContext('2d');
+    ctx.clearRect(0, 0, 1024, 128);
+    ctx.fillStyle = '#aabbcc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let size = 68;
+    ctx.font = `bold ${size}px system-ui, sans-serif`;
+    while (size > 34 && ctx.measureText(text || '').width > 980) {
+      size -= 4;
+      ctx.font = `bold ${size}px system-ui, sans-serif`;
+    }
+    ctx.fillText(text || '', 512, 64);
+    titleTex.needsUpdate = true;
+  }
+
+  const descCanvas = document.createElement('canvas');
+  descCanvas.width = 2048;
+  const descTex = new CanvasTexture(descCanvas);
+  const descMesh = new Mesh(
+    new PlaneGeometry(maxWidth, 1),
+    new MeshBasicMaterial({ map: descTex, transparent: true }),
+  );
+  descMesh.position.z = 0.03;
+  group.add(descMesh);
+
+  const BUTTON_WORLD_Y = 0.42;
+  const btnY = BUTTON_WORLD_Y - pos.y;
+
+  let sliderGroup = null;
+  let sliderControl = null;
+  if (isAnaglyph) {
+    const half = 0.9;
+    sliderGroup = new Group();
+    const track = new Mesh(
+      new PlaneGeometry(half * 2, 0.045),
+      new MeshBasicMaterial({ color: 0x2a2a2e }),
+    );
+    const hit = new Mesh(
+      new PlaneGeometry(half * 2, 0.42),
+      new MeshBasicMaterial({ color: 0x88bbff, transparent: true, opacity: 0.02 }),
+    );
+    hit.position.z = 0.01;
+    const handle = new Mesh(
+      new PlaneGeometry(0.07, 0.12),
+      new MeshBasicMaterial({ color: 0xf4f7fb }),
+    );
+    handle.position.z = 0.03;
+    sliderGroup.add(track, hit, handle);
+
+    function endLabel(text, x) {
+      const tex = makeTextTexture(text, 'transparent', '#c9d4e4', 512, 128, 48);
+      const mesh = new Mesh(
+        new PlaneGeometry(0.55, 0.14),
+        new MeshBasicMaterial({ map: tex, transparent: true }),
+      );
+      mesh.position.set(x, 0, 0.02);
+      sliderGroup.add(mesh);
+    }
+    endLabel('apart', -(half + 0.28));
+    endLabel('together', half + 0.32);
+
+    const MAX_SHIFT = 0.16;
+    const slider = {
+      hit,
+      half,
+      setValue(value) {
+        handle.position.x = value * half;
+        leftMat.uniforms.uShift.value = value * MAX_SHIFT;
+        rightMat.uniforms.uShift.value = value * MAX_SHIFT;
+      },
+    };
+    slider.setValue(0);
+    stereoSliders.push(slider);
+    group.add(sliderGroup);
+    sliderControl = slider;
+  }
+
+  function drawDescription(slide) {
+    const measure = descCanvas.getContext('2d');
+    const margin = 8;
+    const maxText = descCanvas.width - margin * 2;
+    measure.font = '58px Palatino, "Palatino Linotype", Georgia, serif';
+    const body = wrapCanvasText(measure, slide.description || '', maxText);
+    measure.font = 'italic 42px Palatino, "Palatino Linotype", Georgia, serif';
+    const credit = slide.credit ? wrapCanvasText(measure, slide.credit, maxText) : [];
+    const bodyStep = 72;
+    const creditStep = 54;
+    const frameBottom = -maxHeight / 2;
+    const descTop = frameBottom - 0.06;
+    const floorY = sliderGroup ? btnY + 0.46 : btnY + 0.22;
+    const maxH = Math.max(0.32, descTop - floorY);
+    const naturalPx = 20 + body.length * bodyStep + (credit.length ? 18 + credit.length * creditStep : 0) + 16;
+    const maxPx = Math.max(80, Math.floor(maxH * (descCanvas.width / maxWidth)));
+    const pixelH = Math.min(naturalPx, maxPx);
+    descCanvas.height = pixelH;
+    const ctx = descCanvas.getContext('2d');
+    ctx.clearRect(0, 0, descCanvas.width, pixelH);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#f4efe4';
+    ctx.font = '58px Palatino, "Palatino Linotype", Georgia, serif';
+    let y = 8;
+    let bodyLines = body;
+    const creditBlock = credit.length ? 18 + credit.length * creditStep : 0;
+    while (bodyLines.length && 8 + bodyLines.length * bodyStep + creditBlock > pixelH - 8) {
+      bodyLines = bodyLines.slice(0, -1);
+    }
+    for (const line of bodyLines) {
+      ctx.fillText(line, margin, y);
+      y += bodyStep;
+    }
+    if (credit.length && y + 18 + creditStep <= pixelH) {
+      y += 14;
+      ctx.fillStyle = '#d9cbb6';
+      ctx.font = 'italic 42px Palatino, "Palatino Linotype", Georgia, serif';
+      for (const line of credit) {
+        if (y + creditStep > pixelH) break;
+        ctx.fillText(line, margin, y);
+        y += creditStep;
+      }
+    }
+    descTex.needsUpdate = true;
+    const displayH = maxWidth * (pixelH / descCanvas.width);
+    descMesh.scale.y = displayH;
+    descMesh.position.y = descTop - displayH / 2;
+    if (sliderGroup) {
+      sliderGroup.position.set(0, descMesh.position.y - displayH / 2 - 0.28, 0.03);
+    }
+  }
+
+  let index = 0;
+  const loaded = slides.map(() => ({}));
+  let updateCounter = () => {};
+
+  function show(i) {
+    index = (i + slides.length) % slides.length;
+    const pack = loaded[index];
+    if (isAnaglyph) {
+      if (pack.tex) applyTexture(pack.tex);
+    } else if (pack.left && pack.right) {
+      applyPair(pack.left, pack.right);
+    }
+    drawTitle(slides[index].title);
+    drawDescription(slides[index]);
+    updateCounter();
+  }
+
+  const loader = new TextureLoader();
+  slides.forEach((slide, i) => {
+    if (isAnaglyph) {
+      loader.load(slide.src, (tex) => {
+        loaded[i].tex = tex;
+        if (i === index) show(index);
+      });
+    } else {
+      loader.load(slide.left, (tex) => {
+        loaded[i].left = tex;
+        if (i === index && loaded[i].right) show(index);
+      });
+      loader.load(slide.right, (tex) => {
+        loaded[i].right = tex;
+        if (i === index && loaded[i].left) show(index);
+      });
+    }
+  });
+
+  const btnH = 0.22;
+  function makeBtn(label, w) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const x = c.getContext('2d');
+    x.fillStyle = '#333';
+    x.fillRect(0, 0, 256, 64);
+    x.strokeStyle = '#888';
+    x.lineWidth = 2;
+    x.strokeRect(2, 2, 252, 60);
+    x.fillStyle = '#eee';
+    x.font = 'bold 32px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(label, 128, 32);
+    const t = new CanvasTexture(c);
+    const m = new Mesh(new PlaneGeometry(w, btnH), new MeshBasicMaterial({ map: t }));
+    return m;
+  }
+
+  const prevBtn = makeBtn('\u25C0 Prev', 0.7);
+  const nextBtn = makeBtn('Next \u25B6', 0.7);
+  const counterCanvas = document.createElement('canvas');
+  counterCanvas.width = 256;
+  counterCanvas.height = 64;
+  const counterTex = new CanvasTexture(counterCanvas);
+  const counterMesh = new Mesh(
+    new PlaneGeometry(0.55, btnH),
+    new MeshBasicMaterial({ map: counterTex, transparent: true }),
+  );
+  if (sliderGroup) {
+    prevBtn.position.set(-1.9, 0, 0.03);
+    nextBtn.position.set(1.9, 0, 0.03);
+    counterMesh.position.set(0, -0.22, 0.03);
+    sliderGroup.add(prevBtn, nextBtn, counterMesh);
+  } else {
+    prevBtn.position.set(-0.85, btnY, 0.03);
+    nextBtn.position.set(0.85, btnY, 0.03);
+    counterMesh.position.set(0, btnY, 0.03);
+    group.add(prevBtn, nextBtn, counterMesh);
+  }
+
+  updateCounter = () => {
+    const x = counterCanvas.getContext('2d');
+    x.clearRect(0, 0, 256, 64);
+    x.fillStyle = '#ddd';
+    x.font = '28px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(`${index + 1} / ${slides.length}`, 128, 32);
+    counterTex.needsUpdate = true;
+  };
+
+  function regBtn(mesh, onClick) {
+    state.allFrameTargets.push({
+      mesh,
+      borderMat: { emissiveIntensity: 0 },
+      target: null,
+      contentPos: null,
+      play: onClick,
+      stop: () => {},
+      isPlaying: () => false,
+      keepActiveFrame: true,
+      roomId: currentRoomId,
+    });
+  }
+  regBtn(prevBtn, () => {
+    if (sliderControl) sliderControl.setValue(0);
+    show(index - 1);
+  });
+  regBtn(nextBtn, () => {
+    if (sliderControl) sliderControl.setValue(0);
+    show(index + 1);
+  });
+  updateCounter();
+  drawTitle(slides[0].title);
+  drawDescription(slides[0]);
+
+  const hitArea = new Mesh(
+    new PlaneGeometry(maxWidth, maxHeight),
+    new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  );
+  hitArea.position.z = 0.04;
+  group.add(hitArea);
+  registerFrame(
+    hitArea,
+    border,
+    maxHeight,
+    maxWidth,
+    pos,
+    rotY,
+    null,
+    null,
+    () => false,
+    Math.max(1.8, maxWidth * 0.62),
+    { keepActiveFrame: true },
+  );
+
+  function updateEyes() {
+    const pack = loaded[index];
+    const ready = isAnaglyph ? !!pack?.tex : !!(pack?.left && pack?.right);
+    const inVR = !!(state.renderer && state.renderer.xr && state.renderer.xr.isPresenting);
+    flatMesh.visible = ready && !inVR;
+    leftMesh.visible = ready && inVR;
+    rightMesh.visible = ready && inVR;
+  }
+  if (!state._anaglyphUpdaters) state._anaglyphUpdaters = [];
+  state._anaglyphUpdaters.push(updateEyes);
+
+  state.scene.add(group);
+  return group;
+}
+
+function wrapCanvasText(ctx, text, maxWidth) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
 }
 
 export function createMusicPlayer({

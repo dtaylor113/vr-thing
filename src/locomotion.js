@@ -1,6 +1,10 @@
 import {
   Vector3,
   Quaternion,
+  Line,
+  BufferGeometry,
+  LineBasicMaterial,
+  CircleGeometry,
   PlaneGeometry,
   MeshBasicMaterial,
   Mesh,
@@ -14,6 +18,7 @@ import { isEditMode } from './editMode.js';
 
 const MOVE_SPEED = 2.5;
 const tempQuat = new Quaternion();
+export const RAY_MAX = 8;
 
 export function detectRoom(pos) {
   for (let i = 0; i < state.roomBounds.length; i++) {
@@ -34,8 +39,8 @@ export function clampToRoom(pos) {
 }
 
 /**
- * Creates hand models, controller objects for input.
- * Returns { controller0, controller1 }.
+ * Creates hand models, controller objects, and a pointer line for each controller.
+ * Returns { controller0, controller1, ray0, ray1, dot0, dot1 }.
  */
 export function setupLocomotion() {
   const { renderer, dolly } = state;
@@ -58,13 +63,40 @@ export function setupLocomotion() {
   grip1.add(controllerModelFactory.createControllerModel(grip1));
   dolly.add(grip1);
 
+  const rayGeom = new BufferGeometry().setFromPoints([
+    new Vector3(0, 0, 0),
+    new Vector3(0, 0, -RAY_MAX),
+  ]);
+  const rayMat = new LineBasicMaterial({ color: 0x44aaff, transparent: true, opacity: 0.6 });
+
+  function makeDot() {
+    const dot = new Mesh(
+      new CircleGeometry(0.015, 16),
+      new MeshBasicMaterial({ color: 0x44aaff, transparent: true, opacity: 0.9, depthTest: false }),
+    );
+    dot.visible = false;
+    dot.renderOrder = 999;
+    dot.userData.noHit = true;
+    dot.raycast = () => {};
+    state.scene.add(dot);
+    return dot;
+  }
+
   const controller0 = renderer.xr.getController(0);
+  const ray0 = new Line(rayGeom.clone(), rayMat.clone());
+  ray0.raycast = () => {};
+  controller0.add(ray0);
   dolly.add(controller0);
+  const dot0 = makeDot();
 
   const controller1 = renderer.xr.getController(1);
+  const ray1 = new Line(rayGeom.clone(), rayMat.clone());
+  ray1.raycast = () => {};
+  controller1.add(ray1);
   dolly.add(controller1);
+  const dot1 = makeDot();
 
-  return { controller0, controller1 };
+  return { controller0, controller1, ray0, ray1, dot0, dot1 };
 }
 
 // ── Desktop keyboard movement ──
@@ -110,6 +142,20 @@ export function handleDesktopLocomotion(dt) {
   clampToRoom(controls.target);
 }
 
+const turnHead = new Vector3();
+const turnHeadAfter = new Vector3();
+
+// Rotate the dolly, then slide it so the headset stays over the same floor spot.
+function turnInPlace(angle) {
+  const { camera, dolly } = state;
+  camera.getWorldPosition(turnHead);
+  dolly.rotation.y += angle;
+  dolly.updateMatrixWorld(true);
+  camera.getWorldPosition(turnHeadAfter);
+  dolly.position.x += turnHead.x - turnHeadAfter.x;
+  dolly.position.z += turnHead.z - turnHeadAfter.z;
+}
+
 export function handleControllerLocomotion(dt) {
   const { renderer, camera, dolly } = state;
   const session = renderer.xr.getSession();
@@ -120,8 +166,11 @@ export function handleControllerLocomotion(dt) {
     const axes = source.gamepad.axes;
     const buttons = source.gamepad.buttons;
 
-    const moveX = axes[2] ?? 0;
-    const moveZ = axes[3] ?? 0;
+    const stickX = axes[2] ?? 0;
+    const stickZ = axes[3] ?? 0;
+    // Right stick X turns in place. Left stick still moves and strafes.
+    const moveX = source.handedness === 'right' ? 0 : stickX;
+    const moveZ = source.handedness === 'right' ? 0 : stickZ;
 
     if (Math.abs(moveX) > 0.15 || Math.abs(moveZ) > 0.15) {
       camera.getWorldQuaternion(tempQuat);
@@ -133,9 +182,11 @@ export function handleControllerLocomotion(dt) {
     }
 
     if (source.handedness === 'right') {
-      const rz = axes[3] ?? 0;
-      if (Math.abs(rz) > 0.15) {
-        dolly.position.y -= rz * MOVE_SPEED * dt;
+      if (Math.abs(stickX) > 0.15) {
+        turnInPlace(-stickX * 1.8 * dt);
+      }
+      if (Math.abs(stickZ) > 0.15) {
+        dolly.position.y -= stickZ * MOVE_SPEED * dt;
       }
     }
   }
@@ -168,7 +219,7 @@ export function createVRLegend() {
   const lines = [
     'Look to aim',
     'Left Stick: Move / Strafe',
-    'Right Stick: Up / Down',
+    'Right Stick: Turn / Up / Down',
     'Trigger: Select / Teleport',
   ];
 

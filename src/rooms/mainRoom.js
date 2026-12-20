@@ -210,6 +210,7 @@ export function buildMainRoom() {
     -Math.PI / 2,
     new Vector3(HIST_X, 2.2, 0),
     'daves-room',
+    new Vector3(HIST_X + 4.2, 1.6, -1.7),
   );
 
   // Door to Laura's Room (Our Family wall, right side)

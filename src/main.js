@@ -9,8 +9,8 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { state, setCurrentRoomId } from './state.js';
-import { setupLocomotion, handleControllerLocomotion, handleDesktopLocomotion, clampToRoom } from './locomotion.js';
-import { setupInteraction, updateHoverEffects } from './interaction.js';
+import { setupLocomotion, handleControllerLocomotion, handleDesktopLocomotion, clampToRoom, RAY_MAX } from './locomotion.js';
+import { setupInteraction, updateHoverEffects, shortenRays } from './interaction.js';
 import { allVideosReady, onVideoLoadProgress, clearVideoLoadProgress } from './content.js';
 import { buildMainRoom } from './rooms/mainRoom.js';
 import { buildDadsHistoryRoom } from './rooms/dadsHistory.js';
@@ -56,8 +56,12 @@ state.rooms['main-room'].loaded = true;
 state.activeRoom = 'main-room';
 
 // ── Input ──
-const { controller0, controller1 } = setupLocomotion();
+const { controller0, controller1, ray0, ray1, dot0, dot1 } = setupLocomotion();
 setupInteraction(controller0, controller1);
+const rayEntries = [
+  { ctrl: controller0, ray: ray0, dot: dot0, maxLen: RAY_MAX },
+  { ctrl: controller1, ray: ray1, dot: dot1, maxLen: RAY_MAX },
+];
 
 const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (navigator.maxTouchPoints > 1 && !window.matchMedia('(pointer: fine)').matches);
@@ -140,6 +144,7 @@ allVideosReady().then(() => {
   });
   renderer.xr.addEventListener('sessionend', () => {
     dolly.position.y = 0;
+    dolly.rotation.y = 0;
   });
 });
 
@@ -165,9 +170,12 @@ renderer.setAnimationLoop(() => {
 
   if (inVR) {
     handleControllerLocomotion(dt);
+    shortenRays(rayEntries);
     updateHoverEffects(now);
     if (controlsHUD) controlsHUD.style.display = 'none';
   } else {
+    dot0.visible = false;
+    dot1.visible = false;
     handleDesktopLocomotion(dt);
     controls.update();
     clampToRoom(camera.position);
